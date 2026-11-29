@@ -31,4 +31,4 @@
 # The floor is 3.11, so the lock does not cover Python 3.10.
 # Raise the floor again, and regenerate every lock, when packages start dropping
 # 3.11; check first that no action still runs the version being dropped.
-PyYAML==6.0.3
+PyYAML==6.0.4
