@@ -371,6 +371,20 @@ class TestFetchLatestLabeledEvents(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):
                 lc.fetch_latest_labeled_events("o/r", 7, "tok")
 
+    def test_the_unlabeled_events_are_kept_apart_from_the_labeled(self):
+        events = [
+            _event("labeled", "p1", 1, "2026-11-29T08:30:01Z"),
+            _event("unlabeled", "P1", 2, "2026-11-29T08:30:02Z"),
+            _event("unlabeled", "p1", 3, "2026-11-29T08:30:02Z"),
+            _event("labeled", "p1", 4, "2026-11-29T08:30:03Z"),
+            _event("unlabeled", "p2", 5, "2026-11-29T08:30:04Z"),
+            _event("closed", None, 6, "2026-11-29T08:30:05Z"),
+        ]
+        with patch.object(lc, "gh_api", side_effect=[events]):
+            found = lc.fetch_latest_label_events("o/r", 7, "tok")
+        ids = {kind: {name: e["id"] for name, e in found[kind].items()} for kind in found}
+        self.assertEqual(ids, {"labeled": {"p1": 4}, "unlabeled": {"p1": 3, "p2": 5}})
+
 
 # ---------------------------------------------------------------------------
 # fetch_label_names, add_labels
