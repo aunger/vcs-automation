@@ -96,7 +96,8 @@ class TestMain(unittest.TestCase):
         The item's events are *events*, by default a `labeled` event for each
         of *labels* in order and then, newest, one for *added*. Any other
         request fails the test. Returns (exit code, the gh_api calls, combined
-        output).
+        output), and leaves the step's `removed` output in self.removed (None
+        when it was not written).
         """
         carried = {label.lower() for label in labels or []}
         if labels is not None and include_added and added.lower() not in carried:
@@ -125,10 +126,20 @@ class TestMain(unittest.TestCase):
             raise AssertionError(f"unexpected request: {method} {path}")
 
         out = io.StringIO()
-        with patch.dict(os.environ, {"ADDED_LABEL": added}):
-            with patch.object(lc, "gh_api", side_effect=fake_gh_api) as mock_api:
-                with redirect_stdout(out), redirect_stderr(out):
-                    code = emxl.main()
+        with tempfile.TemporaryDirectory() as tmp:
+            output_path = os.path.join(tmp, "output")
+            env = {"ADDED_LABEL": added, "GITHUB_OUTPUT": output_path}
+            with patch.dict(os.environ, env):
+                with patch.object(lc, "gh_api", side_effect=fake_gh_api) as mock_api:
+                    with redirect_stdout(out), redirect_stderr(out):
+                        code = emxl.main()
+            self.removed = None
+            if os.path.exists(output_path):
+                with open(output_path, encoding="utf-8") as f:
+                    (line,) = f.read().splitlines()
+                name, _, value = line.partition("=")
+                self.assertEqual("removed", name)
+                self.removed = json.loads(value)
         self.assertEqual([], unexpected)
         return code, mock_api.call_args_list, out.getvalue()
 
@@ -233,7 +244,7 @@ class TestMain(unittest.TestCase):
     def test_does_not_remove_when_no_conflicts(self):
         code, calls, output = self._run("p1", ["ci", "bug", "p1"])
         self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(self._deleted(calls), [])
         self.assertIn("No conflicting labels", output)
 
     def test_matching_is_case_insensitive_and_deletes_by_the_carried_name(self):
@@ -262,7 +273,7 @@ class TestMain(unittest.TestCase):
     def test_a_label_outside_the_snooze_set_is_left_alone(self):
         code, calls, _ = self._run("snooze 30 days", ["hold 30 days", "ci"])
         self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(self._deleted(calls), [])
 
     # ------------------------------------------------------------------
     # Prefix groups
@@ -291,7 +302,7 @@ class TestMain(unittest.TestCase):
             with self.subTest(added=added):
                 code, calls, _ = self._run(added, carried)
                 self.assertEqual(code, 0)
-                self.assertEqual(len(calls), 1)
+                self.assertEqual(self._deleted(calls), [])
 
     # ------------------------------------------------------------------
     # Which label is newest
@@ -315,10 +326,10 @@ class TestMain(unittest.TestCase):
         self.assertEqual(["p1"], self._deleted(calls))
         self.assertIn("'p1' was added to #42 before 'p2', so it goes.", out)
 
-    def test_events_are_read_only_when_something_conflicts(self):
-        _, calls, _ = self._run("p1", ["p1", "ci"])
-        self.assertFalse(any("/events" in c[0][0] for c in calls))
-        _, calls, _ = self._run("p1", ["p2"], None)
+    def test_events_are_read_for_a_governed_label_only(self):
+        _, calls, _ = self._run("bug", ["p1", "p2"])
+        self.assertEqual([], calls)
+        _, calls, _ = self._run("p1", ["ci"])
         paths = [c[0][0] for c in calls]
         self.assertIn("repos/owner/repo/issues/42/events?per_page=100&page=1", paths)
 
@@ -409,6 +420,42 @@ class TestMain(unittest.TestCase):
                 self.assertEqual({added: expected for added in added_in_order}, removed)
 
     # ------------------------------------------------------------------
+    # The `removed` output of the run that acts second
+    # ------------------------------------------------------------------
+
+    def test_the_second_run_of_a_race_reports_the_label_the_first_removed(self):
+        # On a pull request each run's check-blocking-labels step reads its own
+        # event payload, which can still name the label the other run removed.
+        # Whichever run acts second has nothing to remove, but must report that
+        # label gone, or its merge gate counts it and goes red.
+        events = _labeled_events("verification needed", "verified")
+        for first, second in (
+            ("verification needed", "verified"),
+            ("verified", "verification needed"),
+        ):
+            with self.subTest(first=first):
+                self._run(first, ["verification needed", "verified"], None, events=events)
+                self.assertEqual(["verification needed"], self.removed)
+                code, calls, _ = self._run(
+                    second, ["verified"], include_added=second == "verified", events=events
+                )
+                self.assertEqual(0, code)
+                self.assertEqual([], self._deleted(calls))
+                self.assertEqual(["verification needed"], self.removed)
+
+    def test_a_prefix_label_known_gone_is_reported_by_name(self):
+        events = _labeled_events("c-a-sonnet", "c-a-opus")
+        self._run("c-a-opus", ["c-a-opus", "ci"], events=events)
+        self.assertEqual(["c-a-sonnet"], self.removed)
+
+    def test_a_label_never_added_is_not_reported(self):
+        # p3 is in p1's set but the item has never carried it.
+        self._run("p1", ["p1"], events=_labeled_events("p2", "p1"))
+        self.assertEqual(["p2"], self.removed)
+        self._run("p1", ["p1"], events=_labeled_events("p1"))
+        self.assertIsNone(self.removed)
+
+    # ------------------------------------------------------------------
     # Failures
     # ------------------------------------------------------------------
 
@@ -476,7 +523,7 @@ class TestMain(unittest.TestCase):
         self.assertEqual(output, "")
 
     def test_no_removed_output_when_nothing_conflicts(self):
-        result, output = self._main_with_output([_issue(["ci"])])
+        result, output = self._main_with_output([_issue(["p1", "ci"]), _labeled_events("p1")])
         self.assertEqual(result, 0)
         self.assertEqual(output, "")
 

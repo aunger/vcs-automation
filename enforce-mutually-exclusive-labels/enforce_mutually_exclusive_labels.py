@@ -13,7 +13,9 @@ was started for, because the runs for two labels of one set added seconds
 apart can each see both. Each weighs the same labels (see linked_labels) and
 picks the same newest, whichever acts first, so a later choice is not undone
 by an earlier run; the run for the older label removes its own label. A run
-whose label is no longer on the item does nothing.
+whose label is no longer on the item, or that finds nothing left to remove,
+removes nothing, but still reports in `removed` the labels it knows another
+run removed (see known_gone).
 
 If a label involved has no `labeled` event under its current name, as after a
 rename (an event keeps the name the label had when added), which is newest is
@@ -52,8 +54,10 @@ Optional environment variables:
     EXCLUSIVE_PREFIXES  JSON array of prefixes; at most one label starting
                         with each belongs on an item
     GITHUB_OUTPUT       Set by Actions. Once every removal has succeeded, the
-                        removed labels are written there as the step output
-                        `removed`, a JSON array (see write_removed_output).
+                        labels removed, and those of the added label's sets
+                        and groups known to be off the item, are written there
+                        as the step output `removed`, a JSON array (see
+                        write_removed_output).
 """
 
 import json
@@ -69,13 +73,33 @@ def write_removed_output(removed: list[str]) -> None:
     """Record *removed* as this step's `removed` output, a JSON array.
 
     Written only once every removal has succeeded or found the label already
-    gone, so each name in it is known to be off the item. A later step in the
-    same job whose event payload predates the removal, such as the
-    check-blocking-labels action, drops these names from that payload. A
-    removal made with GITHUB_TOKEN starts no new workflow run, so without this
-    the later step would count a label that is gone.
+    gone, so each name in it is known to be off the item: the labels this run
+    removed and those known_gone gives. A later step in the same job whose
+    event payload predates the removal, such as the check-blocking-labels
+    action, drops these names from that payload. A removal made with
+    GITHUB_TOKEN starts no new workflow run, so without this the later step
+    would count a label that is gone. Nothing is written when *removed* is
+    empty.
     """
-    lc.write_output("removed", json.dumps(removed))
+    if removed:
+        lc.write_output("removed", json.dumps(removed))
+
+
+def known_gone(
+    rules: lc.ExclusiveRules, added: str, current: list[str], events: dict[str, dict]
+) -> list[str]:
+    """Return the labels of *added*'s sets and prefix groups known to be off the item.
+
+    These are *added* itself and every label of its sets and groups that
+    *events* shows was once added, that *current*, read from the item just
+    now, does not hold. When two runs race, the one that acts second finds
+    nothing left to remove, but its event payload may still name the label the
+    first run removed; reporting it lets check-blocking-labels drop it.
+    """
+    on_item = {label.lower() for label in current}
+    ever_added = [added, *(event["label"]["name"] for event in events.values())]
+    labels = [added, *rules.conflicts(added, ever_added)]
+    return [label for label in labels if label.lower() not in on_item]
 
 
 def linked_labels(rules: lc.ExclusiveRules, label: str, current: list[str]) -> list[str]:
@@ -164,26 +188,27 @@ def main() -> int:
         print(f"Error fetching issue #{issue_number}: {exc}", file=sys.stderr)
         return 1
 
-    # A run whose label is already gone stands aside: a later run for another
-    # member of the set removed it, and acting on it now could only undo that.
-    if added_label.lower() not in {label.lower() for label in current_labels}:
-        print(f"Label '{added_label}' is no longer on #{issue_number}--nothing to do.")
-        return 0
-
-    conflicting = rules.conflicts(added_label, current_labels)
-    if not conflicting:
-        print(f"No conflicting labels found for '{added_label}' on #{issue_number}--nothing to do.")
-        return 0
-
-    # The added label under the name the item gives it, for the DELETE.
-    carried = next(label for label in current_labels if label.lower() == added_label.lower())
-    involved = linked_labels(rules, carried, current_labels)
-
     try:
         events = lc.fetch_latest_labeled_events(repo, issue_number, token)
     except Exception as exc:  # noqa: BLE001
         print(f"Error fetching the events of #{issue_number}: {exc}", file=sys.stderr)
         return 1
+    gone = known_gone(rules, added_label, current_labels, events)
+
+    # A run whose label is already gone stands aside: another run removed it
+    # for a newer label, and acting on it now could only undo that.
+    if added_label.lower() not in {label.lower() for label in current_labels}:
+        print(f"Label '{added_label}' is no longer on #{issue_number}--nothing to do.")
+        write_removed_output(gone)
+        return 0
+
+    # The added label under the name the item gives it, for the DELETE.
+    carried = next(label for label in current_labels if label.lower() == added_label.lower())
+    involved = linked_labels(rules, carried, current_labels)
+    if len(involved) == 1:
+        print(f"No conflicting labels found for '{added_label}' on #{issue_number}--nothing to do.")
+        write_removed_output(gone)
+        return 0
 
     undated = [label for label in involved if label.lower() not in events]
     if undated:
@@ -193,7 +218,7 @@ def main() -> int:
             f"label is newest is unknown--keeping '{carried}', the label this run is for.",
             file=sys.stderr,
         )
-        to_remove = conflicting
+        to_remove = rules.conflicts(carried, current_labels)
     else:
         to_remove = keep_newest(rules, involved, events)
         if carried in to_remove:
@@ -203,7 +228,7 @@ def main() -> int:
 
     if not lc.remove_labels(issue_number, to_remove, repo, token):
         return 1
-    write_removed_output(to_remove)
+    write_removed_output(to_remove + gone)
     return 0
 
 

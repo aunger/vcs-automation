@@ -36,10 +36,12 @@ inputs:
 outputs:
   removed:
     description: >-
-      JSON array of the labels removed, set once every removal succeeded; empty
-      when nothing was removed. It holds the added label itself when a newer
-      label of its set was on the item. Pass it to check-blocking-labels in the same
-      job as removed-labels.
+      JSON array of the labels known to be off the item, set once every
+      removal succeeded: those this run removed, the added label among them
+      when a newer label of its set was on the item, and those of the added
+      label's sets and prefix groups the item once carried and no longer
+      does, such as one a concurrent run removed. Empty when there are none.
+      Pass it to check-blocking-labels in the same job as removed-labels.
     value: ${{ steps.enforce.outputs.removed }}
 
 runs:

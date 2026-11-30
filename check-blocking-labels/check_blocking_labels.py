@@ -55,8 +55,9 @@ job, and enforcement can remove a blocking label the payload still names
 (adding `verified` can remove `verification needed`). Enforcement removes with
 GITHUB_TOKEN, which starts no new run, so a verdict that kept counting the
 removed label would stay red until some unrelated event. The caller passes the
-labels enforcement removed as REMOVED_LABELS, and only those are dropped from
-the payload. Every other payload label still counts.
+labels enforcement found off the pull request as REMOVED_LABELS: those it
+removed, and those it saw another run of it had removed. Only those are
+dropped from the payload. Every other payload label still counts.
 
 The price of unioning the two sources is a verdict that can name a label the
 pull request no longer carries, since a run whose event has been superseded,
@@ -91,9 +92,10 @@ Required environment variables:
     BLOCKING_LABELS     JSON array of the labels that hold a merge
 
 Optional environment variables:
-    REMOVED_LABELS      JSON array of labels an earlier step removed from the
-                        triggering pull request in this run; dropped from
-                        PR_LABELS. Unset or empty means none.
+    REMOVED_LABELS      JSON array of labels an earlier step of this run found
+                        off the triggering pull request, such as those it
+                        removed; dropped from PR_LABELS. Unset or empty means
+                        none.
 """
 
 import json

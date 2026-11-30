@@ -22,10 +22,10 @@ inputs:
     required: true
   removed-labels:
     description: >-
-      JSON array of labels an earlier step of this job removed from the
+      JSON array of labels an earlier step of this job found off the
       triggering pull request, such as enforce-mutually-exclusive-labels'
       `removed` output; they are dropped from the event payload, which
-      predates the removal.
+      predates their removal.
     required: false
     default: ''
   github-token:
