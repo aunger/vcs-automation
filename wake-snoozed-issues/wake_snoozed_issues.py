@@ -97,8 +97,8 @@ def find_label_applied_at(
     """Return when *label* was last applied to *issue_number*, or None.
 
     Reads the issue events API for "labeled" events naming *label*
-    (case-insensitively) and returns the latest one's timestamp. Returns None
-    if no such event is found.
+    (case-insensitively, through lc.fetch_latest_labeled_events) and returns
+    the latest one's timestamp. Returns None if no such event is found.
 
     Applying a label always records an event, but under whatever name the
     label carried at the time, and GitHub does not rewrite those events when
@@ -114,29 +114,8 @@ def find_label_applied_at(
     fresh event under the current name and re-dates that snooze from the day
     of the re-application.
     """
-    wanted = label.lower()
-    latest: datetime.datetime | None = None
-    page = 1
-    while True:
-        batch = lc.gh_api(
-            f"repos/{repo}/issues/{issue_number}/events?per_page=100&page={page}",
-            token=token,
-        )
-        if not batch:
-            break
-        for event in batch:
-            if event.get("event") != "labeled":
-                continue
-            event_label = (event.get("label") or {}).get("name", "")
-            if event_label.lower() != wanted:
-                continue
-            created_at = datetime.datetime.fromisoformat(event["created_at"])
-            if latest is None or created_at > latest:
-                latest = created_at
-        if len(batch) < 100:
-            break
-        page += 1
-    return latest
+    event = lc.fetch_latest_labeled_events(repo, issue_number, token).get(label.lower())
+    return None if event is None else datetime.datetime.fromisoformat(event["created_at"])
 
 
 # ---------------------------------------------------------------------------

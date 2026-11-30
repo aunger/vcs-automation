@@ -4,6 +4,7 @@
 - `gh_api`: one call through `github_api.gh_api`, retried with backoff on a
   transient failure by `call_with_retries`, which the GraphQL call uses too.
 - `fetch_open_pull_requests`: every open pull request, page by page.
+- `fetch_latest_labeled_events`: when each label was last added to an item.
 - `remove_labels`: one DELETE per label, a 404 counting as already gone.
 - The parsers for the JSON tables a caller passes as `with:` inputs, which
   raise `InputError` with the input's name on a malformed value.
@@ -155,6 +156,48 @@ def fetch_open_pull_requests(repo: str, token: str) -> list[dict]:
             break
         page += 1
     return pulls
+
+
+# GitHub caps a page of issue events at 100 as well.
+EVENTS_PER_PAGE = 100
+
+
+def fetch_latest_labeled_events(repo: str, number: int, token: str) -> dict[str, dict]:
+    """Return the latest `labeled` event of each label ever added to *number*.
+
+    Reads the issue events API, which serves a pull request under its number
+    too. The result maps each label's name, lowercased, to its latest event as
+    the API gives it: the one with the latest `created_at`, a tie (the field
+    counts whole seconds) going to the larger event `id`. GitHub gives
+    `created_at` in one format, so the strings order as the times do.
+
+    An event names its label as it was called when added, and GitHub does not
+    rewrite events when a label is renamed, so a label renamed since it was
+    added has no entry under its current name. Raises as gh_api does.
+    """
+    latest: dict[str, dict] = {}
+    page = 1
+    while True:
+        batch = gh_api(
+            f"repos/{repo}/issues/{number}/events?per_page={EVENTS_PER_PAGE}&page={page}",
+            token=token,
+        )
+        if not batch:
+            break
+        for event in batch:
+            name = (event.get("label") or {}).get("name", "").lower()
+            if event.get("event") != "labeled" or not name:
+                continue
+            if name not in latest or _event_order(event) > _event_order(latest[name]):
+                latest[name] = event
+        if len(batch) < EVENTS_PER_PAGE:
+            break
+        page += 1
+    return latest
+
+
+def _event_order(event: dict) -> tuple[str, int]:
+    return event["created_at"], event.get("id", 0)
 
 
 def fetch_label_names(repo: str, number: int, token: str) -> list[str]:
