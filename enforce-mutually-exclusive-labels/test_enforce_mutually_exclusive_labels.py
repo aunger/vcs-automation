@@ -47,17 +47,22 @@ def _issue(labels: list[str]) -> dict:
     return {"labels": [{"name": lbl} for lbl in labels]}
 
 
-def _labeled_events(*labels: str) -> list[dict]:
-    """A `labeled` event for each of *labels*, one second apart, in that order."""
+def _history(*steps: str) -> list[dict]:
+    """Label events one second apart, in order: "x" adds label x, "-x" removes it."""
     return [
         {
             "id": 1000 + n,
-            "event": "labeled",
-            "label": {"name": label},
+            "event": "unlabeled" if step.startswith("-") else "labeled",
+            "label": {"name": step.removeprefix("-")},
             "created_at": f"2026-11-29T08:30:{n:02d}Z",
         }
-        for n, label in enumerate(labels)
+        for n, step in enumerate(steps)
     ]
+
+
+def _labeled_events(*labels: str) -> list[dict]:
+    """A `labeled` event for each of *labels*, one second apart, in that order."""
+    return _history(*labels)
 
 
 class TestMain(unittest.TestCase):
@@ -436,23 +441,56 @@ class TestMain(unittest.TestCase):
             with self.subTest(first=first):
                 self._run(first, ["verification needed", "verified"], None, events=events)
                 self.assertEqual(["verification needed"], self.removed)
+                # The first run's removal left an `unlabeled` event.
                 code, calls, _ = self._run(
-                    second, ["verified"], include_added=second == "verified", events=events
+                    second,
+                    ["verified"],
+                    include_added=second == "verified",
+                    events=_history("verification needed", "verified", "-verification needed"),
                 )
                 self.assertEqual(0, code)
                 self.assertEqual([], self._deleted(calls))
                 self.assertEqual(["verification needed"], self.removed)
 
     def test_a_prefix_label_known_gone_is_reported_by_name(self):
-        events = _labeled_events("c-a-sonnet", "c-a-opus")
+        events = _history("c-a-sonnet", "c-a-opus", "-c-a-sonnet")
         self._run("c-a-opus", ["c-a-opus", "ci"], events=events)
         self.assertEqual(["c-a-sonnet"], self.removed)
 
-    def test_a_label_never_added_is_not_reported(self):
+    def test_only_a_label_the_events_show_removed_is_reported(self):
         # p3 is in p1's set but the item has never carried it.
-        self._run("p1", ["p1"], events=_labeled_events("p2", "p1"))
+        self._run("p1", ["p1"], events=_history("p2", "p1", "-p2"))
         self.assertEqual(["p2"], self.removed)
         self._run("p1", ["p1"], events=_labeled_events("p1"))
+        self.assertIsNone(self.removed)
+        # p2 is missing from the labels read, but its events do not show it
+        # removed, so the read may be lagging: p2 is not reported.
+        self._run("p1", ["p1"], events=_labeled_events("p2", "p1"))
+        self.assertIsNone(self.removed)
+        # p2 was removed and then added back.
+        self._run("p1", ["p1"], events=_history("p2", "-p2", "p2", "p1"))
+        self.assertIsNone(self.removed)
+
+    def test_a_re_added_label_a_lagging_read_misses_is_not_reported(self):
+        # `verification needed` was removed and is now added again, but the
+        # labels read lags and does not show it. The run stands aside; it must
+        # not report the label gone, or the merge gate could open with the
+        # label on the pull request.
+        events = _history("verification needed", "-verification needed", "verification needed")
+        code, calls, out = self._run(
+            "verification needed", ["ci"], include_added=False, events=events
+        )
+        self.assertEqual(0, code)
+        self.assertEqual([], self._deleted(calls))
+        self.assertIn("no longer on #42", out)
+        self.assertIsNone(self.removed)
+        # Nor when the events show it added and never removed.
+        self._run(
+            "verification needed",
+            ["ci"],
+            include_added=False,
+            events=_labeled_events("verification needed"),
+        )
         self.assertIsNone(self.removed)
 
     # ------------------------------------------------------------------

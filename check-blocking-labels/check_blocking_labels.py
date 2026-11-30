@@ -56,8 +56,9 @@ job, and enforcement can remove a blocking label the payload still names
 GITHUB_TOKEN, which starts no new run, so a verdict that kept counting the
 removed label would stay red until some unrelated event. The caller passes the
 labels enforcement found off the pull request as REMOVED_LABELS: those it
-removed, and those it saw another run of it had removed. Only those are
-dropped from the payload. Every other payload label still counts.
+removed, and those both its read of the labels and the pull request's events
+show removed since they were last added, by whoever removed them. Only those
+are dropped from the payload. Every other payload label still counts.
 
 The price of unioning the two sources is a verdict that can name a label the
 pull request no longer carries, since a run whose event has been superseded,

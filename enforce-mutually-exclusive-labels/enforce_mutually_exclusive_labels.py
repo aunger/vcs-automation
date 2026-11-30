@@ -12,15 +12,21 @@ The newest is read from the item's events, not taken to be the label the run
 was started for, because the runs for two labels of one set added seconds
 apart can each see both. Each weighs the same labels (see linked_labels) and
 picks the same newest, whichever acts first, so a later choice is not undone
-by an earlier run; the run for the older label removes its own label. A run
-whose label is no longer on the item, or that finds nothing left to remove,
-removes nothing, but still reports in `removed` the labels it knows another
-run removed (see known_gone).
+by an earlier run; the run for the older label removes its own label. This
+assumes the events are current: a `labeled` event the API does not show yet
+can make a run keep an older label. A run whose label is no longer on the
+item, or that finds nothing left to remove, removes nothing, but still
+reports in `removed` the labels of its own label's sets and groups that are
+off the item and whose events show them removed since they were last added,
+by whoever removed them (see known_gone).
 
 If a label involved has no `labeled` event under its current name, as after a
 rename (an event keeps the name the label had when added), which is newest is
 unknown. The run says so and falls back to keeping the label it was started
-for, as though it were the newest.
+for, as though it were the newest, and removing the labels that conflict with
+it directly. An undated label linked to the run's own only through another
+(see linked_labels) triggers the fallback too, and then the runs for
+different labels of a race can remove different labels.
 
 Usage:
     python3 enforce_mutually_exclusive_labels.py
@@ -55,7 +61,7 @@ Optional environment variables:
                         with each belongs on an item
     GITHUB_OUTPUT       Set by Actions. Once every removal has succeeded, the
                         labels removed, and those of the added label's sets
-                        and groups known to be off the item, are written there
+                        and groups known_gone gives, are written there
                         as the step output `removed`, a JSON array (see
                         write_removed_output).
 """
@@ -73,8 +79,8 @@ def write_removed_output(removed: list[str]) -> None:
     """Record *removed* as this step's `removed` output, a JSON array.
 
     Written only once every removal has succeeded or found the label already
-    gone, so each name in it is known to be off the item: the labels this run
-    removed and those known_gone gives. A later step in the same job whose
+    gone, so each name in it is off the item as far as this run can tell: the
+    labels this run removed and those known_gone gives. A later step in the same job whose
     event payload predates the removal, such as the check-blocking-labels
     action, drops these names from that payload. A removal made with
     GITHUB_TOKEN starts no new workflow run, so without this the later step
@@ -86,20 +92,33 @@ def write_removed_output(removed: list[str]) -> None:
 
 
 def known_gone(
-    rules: lc.ExclusiveRules, added: str, current: list[str], events: dict[str, dict]
+    rules: lc.ExclusiveRules, added: str, current: list[str], events: dict[str, dict[str, dict]]
 ) -> list[str]:
-    """Return the labels of *added*'s sets and prefix groups known to be off the item.
+    """Return the labels of *added*'s sets and prefix groups shown to be off the item.
 
-    These are *added* itself and every label of its sets and groups that
-    *events* shows was once added, that *current*, read from the item just
-    now, does not hold. When two runs race, the one that acts second finds
-    nothing left to remove, but its event payload may still name the label the
-    first run removed; reporting it lets check-blocking-labels drop it.
+    *events* is what lc.fetch_latest_label_events gives. A label counts, and
+    *added* itself can, when *current*, read from the item just now, does not
+    hold it and its latest `unlabeled` event is newer than its latest
+    `labeled` one: both sources agree it was removed after it was last added.
+    One source alone is not enough, since either can lag; a label left out
+    errs toward a held merge. When two runs race, the one that acts second
+    finds nothing left to remove, but its event payload may still name the
+    label the first run removed; reporting it lets check-blocking-labels drop
+    it.
     """
     on_item = {label.lower() for label in current}
-    ever_added = [added, *(event["label"]["name"] for event in events.values())]
-    labels = [added, *rules.conflicts(added, ever_added)]
-    return [label for label in labels if label.lower() not in on_item]
+    added_last, removed_last = events["labeled"], events["unlabeled"]
+    ever_removed = [event["label"]["name"] for event in removed_last.values()]
+    gone = []
+    for label in [added, *rules.conflicts(added, ever_removed)]:
+        key = label.lower()
+        if key in on_item or key not in removed_last:
+            continue
+        last_added = added_last.get(key)
+        if last_added and lc.event_order(last_added) > lc.event_order(removed_last[key]):
+            continue
+        gone.append(label)
+    return gone
 
 
 def linked_labels(rules: lc.ExclusiveRules, label: str, current: list[str]) -> list[str]:
@@ -189,14 +208,15 @@ def main() -> int:
         return 1
 
     try:
-        events = lc.fetch_latest_labeled_events(repo, issue_number, token)
+        events = lc.fetch_latest_label_events(repo, issue_number, token)
     except Exception as exc:  # noqa: BLE001
         print(f"Error fetching the events of #{issue_number}: {exc}", file=sys.stderr)
         return 1
     gone = known_gone(rules, added_label, current_labels, events)
 
-    # A run whose label is already gone stands aside: another run removed it
-    # for a newer label, and acting on it now could only undo that.
+    # A run whose label is already gone stands aside: it was removed since it
+    # was added, most likely by another run for a newer label, and acting on
+    # it now could only undo that.
     if added_label.lower() not in {label.lower() for label in current_labels}:
         print(f"Label '{added_label}' is no longer on #{issue_number}--nothing to do.")
         write_removed_output(gone)
@@ -210,7 +230,8 @@ def main() -> int:
         write_removed_output(gone)
         return 0
 
-    undated = [label for label in involved if label.lower() not in events]
+    added_last = events["labeled"]
+    undated = [label for label in involved if label.lower() not in added_last]
     if undated:
         names = ", ".join(f"'{label}'" for label in undated)
         print(
@@ -220,7 +241,7 @@ def main() -> int:
         )
         to_remove = rules.conflicts(carried, current_labels)
     else:
-        to_remove = keep_newest(rules, involved, events)
+        to_remove = keep_newest(rules, involved, added_last)
         if carried in to_remove:
             kept = [label for label in involved if label not in to_remove]
             newer = ", ".join(f"'{label}'" for label in rules.conflicts(carried, kept))
