@@ -392,7 +392,23 @@ class TestMain(unittest.TestCase):
                         self.assertEqual(1, emxl.main())
             self.assertFalse(os.path.exists(output_path))
         self.assertEqual([], self._deleted(api.call_args_list))
-        self.assertIn("Error fetching the events of #42", err.getvalue())
+        self.assertIn("the events are needed to tell which label is newest", err.getvalue())
+
+    def test_a_run_with_nothing_to_remove_does_without_the_events(self):
+        # The events serve such a run only to report labels gone; without them
+        # it reports none, as before it read them, and still succeeds.
+        for labels in (["p1", "ci"], ["ci"]):
+            with self.subTest(labels=labels):
+                with tempfile.TemporaryDirectory() as tmp:
+                    output_path = os.path.join(tmp, "output")
+                    with patch.dict(os.environ, {"GITHUB_OUTPUT": output_path}):
+                        responses = [_issue(labels), _http_error(403)]
+                        err = io.StringIO()
+                        with patch.object(lc, "gh_api", side_effect=responses):
+                            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                                self.assertEqual(0, emxl.main())
+                    self.assertFalse(os.path.exists(output_path))
+                self.assertIn("Warning: could not read the events of #42", err.getvalue())
 
     def _survivors_by_run(self, sets, prefixes, added_in_order) -> dict[str, list[str]]:
         """Run main() for each label of *added_in_order* on the same snapshot.

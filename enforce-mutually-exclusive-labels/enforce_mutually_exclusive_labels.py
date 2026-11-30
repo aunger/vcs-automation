@@ -38,12 +38,13 @@ Exit code:
        removal means it was already gone, such as through a race with another
        process, and is not a failure). Also 0, with a warning, when the
        token, repository, number or label is missing, so an event without a
-       label is a skip.
+       label is a skip, and when a run with nothing to remove cannot read
+       the events; it then reports no label gone.
     1  ISSUE_NUMBER is not an integer, a table is invalid, the item's labels
-       or events could not be read, or a removal failed for a reason other
-       than 404. A transient GitHub failure (a 5xx, a 429, a network error)
-       is retried with backoff first, so a nonzero exit reflects a persistent
-       failure.
+       could not be read, its events could not be read when a conflict needs
+       them, or a removal failed for a reason other than 404. A transient
+       GitHub failure (a 5xx, a 429, a network error) is retried with backoff
+       first, so a nonzero exit reflects a persistent failure.
 
 Required environment variables:
     GITHUB_TOKEN        Token with issues: write (and pull-requests: write for
@@ -207,12 +208,14 @@ def main() -> int:
         print(f"Error fetching issue #{issue_number}: {exc}", file=sys.stderr)
         return 1
 
+    # A run with nothing to remove reads the events only to report labels
+    # gone, so it can do without them: reporting none errs toward a held merge.
     try:
         events = lc.fetch_latest_label_events(repo, issue_number, token)
+        gone = known_gone(rules, added_label, current_labels, events)
     except Exception as exc:  # noqa: BLE001
-        print(f"Error fetching the events of #{issue_number}: {exc}", file=sys.stderr)
-        return 1
-    gone = known_gone(rules, added_label, current_labels, events)
+        print(f"Warning: could not read the events of #{issue_number}: {exc}", file=sys.stderr)
+        events, gone = None, []
 
     # A run whose label is already gone stands aside: it was removed since it
     # was added, most likely by another run for a newer label, and acting on
@@ -229,6 +232,10 @@ def main() -> int:
         print(f"No conflicting labels found for '{added_label}' on #{issue_number}--nothing to do.")
         write_removed_output(gone)
         return 0
+
+    if events is None:
+        print("Error: the events are needed to tell which label is newest.", file=sys.stderr)
+        return 1
 
     added_last = events["labeled"]
     undated = [label for label in involved if label.lower() not in added_last]
