@@ -4,7 +4,8 @@
 - `gh_api`: one call through `github_api.gh_api`, retried with backoff on a
   transient failure by `call_with_retries`, which the GraphQL call uses too.
 - `fetch_open_pull_requests`: every open pull request, page by page.
-- `fetch_latest_labeled_events`: when each label was last added to an item.
+- `fetch_latest_labeled_events`: when each label was last added to an item,
+  and `event_order`, which orders two such events.
 - `remove_labels`: one DELETE per label, a 404 counting as already gone.
 - The parsers for the JSON tables a caller passes as `with:` inputs, which
   raise `InputError` with the input's name on a malformed value.
@@ -188,7 +189,7 @@ def fetch_latest_labeled_events(repo: str, number: int, token: str) -> dict[str,
             name = (event.get("label") or {}).get("name", "").lower()
             if event.get("event") != "labeled" or not name:
                 continue
-            if name not in latest or _event_order(event) > _event_order(latest[name]):
+            if name not in latest or event_order(event) > event_order(latest[name]):
                 latest[name] = event
         if len(batch) < EVENTS_PER_PAGE:
             break
@@ -196,7 +197,8 @@ def fetch_latest_labeled_events(repo: str, number: int, token: str) -> dict[str,
     return latest
 
 
-def _event_order(event: dict) -> tuple[str, int]:
+def event_order(event: dict) -> tuple[str, int]:
+    """Return a key that sorts issue events by `created_at`, then by `id`."""
     return event["created_at"], event.get("id", 0)
 
 

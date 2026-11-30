@@ -2,30 +2,44 @@
 """Keep at most one label of each mutually exclusive set on an issue or pull request.
 
 When a label is added that belongs to one of the caller's EXCLUSIVE_SETS, or
-starts with one of its EXCLUSIVE_PREFIXES, every other label the item carries
-from the same set, or with the same prefix, is removed. Matching is
-case-insensitive. The label just added always stays: the newest choice wins.
-A run whose label is no longer on the item when it reads the labels does
-nothing, so a later choice is not undone by an earlier run.
+starts with one of its EXCLUSIVE_PREFIXES, the labels the item carries from
+the same set, or with the same prefix, are narrowed to the newest: the one
+whose latest `labeled` event comes last stays, and the others are removed.
+Matching is case-insensitive. keep_newest says what happens to a label in
+more than one set or prefix group.
+
+The newest is read from the item's events, not taken to be the label the run
+was started for, because the runs for two labels of one set added seconds
+apart can each see both. Each picks the same newest label, whichever acts
+first, so a later choice is not undone by an earlier run; the run for the
+older label removes its own label. A run whose label is no longer on the item
+does nothing.
+
+If a label involved has no `labeled` event under its current name, as after a
+rename (an event keeps the name the label had when added), which is newest is
+unknown. The run says so and falls back to keeping the label it was started
+for, as though it were the newest.
 
 Usage:
     python3 enforce_mutually_exclusive_labels.py
 
 Exit code:
     0  the added label is in no set and has no listed prefix, nothing
-       conflicted, or every conflicting label was removed (a 404 on removal
-       means it was already gone, such as through a race with another
+       conflicted, or every label to remove was removed, the added label
+       among them when a newer label of its set is on the item (a 404 on
+       removal means it was already gone, such as through a race with another
        process, and is not a failure). Also 0, with a warning, when the
        token, repository, number or label is missing, so an event without a
        label is a skip.
     1  ISSUE_NUMBER is not an integer, a table is invalid, the item's labels
-       could not be read, or a removal failed for a reason other than 404. A
-       transient GitHub failure (a 5xx, a 429, a network error) is retried
-       with backoff first, so a nonzero exit reflects a persistent failure.
+       or events could not be read, or a removal failed for a reason other
+       than 404. A transient GitHub failure (a 5xx, a 429, a network error)
+       is retried with backoff first, so a nonzero exit reflects a persistent
+       failure.
 
 Required environment variables:
     GITHUB_TOKEN        Token with issues: write (and pull-requests: write for
-                        a pull request)
+                        a pull request); it reads the item's events too
     GITHUB_REPOSITORY   Owner/repo (e.g. "octocat/hello-world")
     ISSUE_NUMBER        Number of the issue or pull request
     ADDED_LABEL         Name of the label just added
@@ -62,6 +76,28 @@ def write_removed_output(removed: list[str]) -> None:
     the later step would count a label that is gone.
     """
     lc.write_output("removed", json.dumps(removed))
+
+
+def keep_newest(rules: lc.ExclusiveRules, labels: list[str], events: dict[str, dict]) -> list[str]:
+    """Return which of *labels* to remove so that the newest choices stay.
+
+    *events* maps each label's lowercased name to its latest `labeled` event,
+    as lc.fetch_latest_labeled_events gives it, and must hold every one of
+    *labels*. Newest first, each label is kept unless it conflicts with one
+    already kept. When the labels form one set or prefix group, as in every
+    table that does not list a label in two of them, that keeps the newest
+    alone. When they do not, a label is removed only for a newer one it
+    conflicts with: when a label in two sets loses to a newer member of one,
+    the other set keeps its own newest remaining member.
+    """
+    def newness(label: str) -> tuple[str, int]:
+        return lc.event_order(events[label.lower()])
+
+    kept: list[str] = []
+    for label in sorted(labels, key=newness, reverse=True):
+        if not rules.conflicts(label, kept):
+            kept.append(label)
+    return [label for label in labels if label not in kept]
 
 
 def main() -> int:
@@ -114,18 +150,42 @@ def main() -> int:
         print(f"Error fetching issue #{issue_number}: {exc}", file=sys.stderr)
         return 1
 
-    # Two runs for two labels of one set, started close together, would each
-    # remove the other's. A run whose label is already gone stands aside, so
-    # the later choice wins; runs that read the labels at the same moment can
-    # still race.
+    # A run whose label is already gone stands aside: a later run for another
+    # member of the set removed it, and acting on it now could only undo that.
     if added_label.lower() not in {label.lower() for label in current_labels}:
         print(f"Label '{added_label}' is no longer on #{issue_number}--nothing to do.")
         return 0
 
-    to_remove = rules.conflicts(added_label, current_labels)
-    if not to_remove:
+    conflicting = rules.conflicts(added_label, current_labels)
+    if not conflicting:
         print(f"No conflicting labels found for '{added_label}' on #{issue_number}--nothing to do.")
         return 0
+
+    # The added label under the name the item gives it, for the DELETE.
+    carried = next(label for label in current_labels if label.lower() == added_label.lower())
+    involved = [carried, *conflicting]
+
+    try:
+        events = lc.fetch_latest_labeled_events(repo, issue_number, token)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Error fetching the events of #{issue_number}: {exc}", file=sys.stderr)
+        return 1
+
+    undated = [label for label in involved if label.lower() not in events]
+    if undated:
+        names = ", ".join(f"'{label}'" for label in undated)
+        print(
+            f"Warning: no labeled event found on #{issue_number} for {names}, so which "
+            f"label is newest is unknown--keeping '{carried}', the label this run is for.",
+            file=sys.stderr,
+        )
+        to_remove = conflicting
+    else:
+        to_remove = keep_newest(rules, involved, events)
+        if carried in to_remove:
+            kept = [label for label in involved if label not in to_remove]
+            newer = ", ".join(f"'{label}'" for label in rules.conflicts(carried, kept))
+            print(f"{newer} was added to #{issue_number} after '{carried}', so '{carried}' goes.")
 
     if not lc.remove_labels(issue_number, to_remove, repo, token):
         return 1

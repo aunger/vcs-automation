@@ -22,7 +22,7 @@ uses: aunger/vcs-automation/<action>@<40-character-sha>
 | `archive-stale-test-failures` | Swaps the `test-failure` label for `test-failure-archive` on issues with no recent activity. |
 | `label-by-title` | Adds the labels whose regular expression matches an issue's or pull request's title. |
 | `label-by-files` | Adds and removes a pull request's labels by the files it changes. |
-| `enforce-mutually-exclusive-labels` | Removes the other labels of a mutually exclusive set or prefix group when one is added. |
+| `enforce-mutually-exclusive-labels` | Keeps only the newest label of a mutually exclusive set or prefix group when one is added. |
 | `check-blocking-labels` | Fails, holding a merge, while any open pull request at the head commit carries a blocking label. |
 | `propagate-issue-labels` | Copies the labels of the issues a pull request closes onto it. |
 | `reconcile-issue-labels` | Applies `propagate-issue-labels` to every open pull request, on demand. |
