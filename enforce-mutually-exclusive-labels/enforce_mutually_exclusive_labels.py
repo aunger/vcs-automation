@@ -10,10 +10,10 @@ more than one set or prefix group.
 
 The newest is read from the item's events, not taken to be the label the run
 was started for, because the runs for two labels of one set added seconds
-apart can each see both. Each picks the same newest label, whichever acts
-first, so a later choice is not undone by an earlier run; the run for the
-older label removes its own label. A run whose label is no longer on the item
-does nothing.
+apart can each see both. Each weighs the same labels (see linked_labels) and
+picks the same newest, whichever acts first, so a later choice is not undone
+by an earlier run; the run for the older label removes its own label. A run
+whose label is no longer on the item does nothing.
 
 If a label involved has no `labeled` event under its current name, as after a
 rename (an event keeps the name the label had when added), which is newest is
@@ -78,17 +78,31 @@ def write_removed_output(removed: list[str]) -> None:
     lc.write_output("removed", json.dumps(removed))
 
 
+def linked_labels(rules: lc.ExclusiveRules, label: str, current: list[str]) -> list[str]:
+    """Return *label* and the labels of *current* linked to it by conflicts.
+
+    A label is linked if it conflicts with *label* or with a label already
+    linked, so the result is the same whichever of its members *label* is,
+    and each run of a race weighs the same labels.
+    """
+    linked = [label]
+    for member in linked:
+        linked.extend(other for other in rules.conflicts(member, current) if other not in linked)
+    return linked
+
+
 def keep_newest(rules: lc.ExclusiveRules, labels: list[str], events: dict[str, dict]) -> list[str]:
     """Return which of *labels* to remove so that the newest choices stay.
 
     *events* maps each label's lowercased name to its latest `labeled` event,
     as lc.fetch_latest_labeled_events gives it, and must hold every one of
     *labels*. Newest first, each label is kept unless it conflicts with one
-    already kept. When the labels form one set or prefix group, as in every
-    table that does not list a label in two of them, that keeps the newest
-    alone. When they do not, a label is removed only for a newer one it
-    conflicts with: when a label in two sets loses to a newer member of one,
-    the other set keeps its own newest remaining member.
+    already kept. When every label conflicts with every other, as when all
+    are of one set or prefix group, that keeps the newest alone. When some do
+    not, as when a label is in two sets, in two prefix groups, or in a set and
+    a prefix group, a label is removed only for a newer one it conflicts with:
+    when a label in two sets loses to a newer member of one, the other set
+    keeps its own newest remaining member.
     """
     def newness(label: str) -> tuple[str, int]:
         return lc.event_order(events[label.lower()])
@@ -163,7 +177,7 @@ def main() -> int:
 
     # The added label under the name the item gives it, for the DELETE.
     carried = next(label for label in current_labels if label.lower() == added_label.lower())
-    involved = [carried, *conflicting]
+    involved = linked_labels(rules, carried, current_labels)
 
     try:
         events = lc.fetch_latest_labeled_events(repo, issue_number, token)
@@ -185,7 +199,7 @@ def main() -> int:
         if carried in to_remove:
             kept = [label for label in involved if label not in to_remove]
             newer = ", ".join(f"'{label}'" for label in rules.conflicts(carried, kept))
-            print(f"{newer} was added to #{issue_number} after '{carried}', so '{carried}' goes.")
+            print(f"'{carried}' was added to #{issue_number} before {newer}, so it goes.")
 
     if not lc.remove_labels(issue_number, to_remove, repo, token):
         return 1

@@ -94,8 +94,9 @@ class TestMain(unittest.TestCase):
         unless *include_added* is false. *labels* None means the API is not
         expected to be called. *responses* answer the DELETE calls, one each.
         The item's events are *events*, by default a `labeled` event for each
-        of *labels* in order and then, newest, one for *added*. Returns (exit
-        code, the gh_api calls, combined output).
+        of *labels* in order and then, newest, one for *added*. Any other
+        request fails the test. Returns (exit code, the gh_api calls, combined
+        output).
         """
         carried = {label.lower() for label in labels or []}
         if labels is not None and include_added and added.lower() not in carried:
@@ -104,24 +105,31 @@ class TestMain(unittest.TestCase):
             others = [label for label in labels or [] if label.lower() != added.lower()]
             events = _labeled_events(*others, added)
         deletes = iter(responses)
+        unexpected = []
 
         def fake_gh_api(path, token, method="GET", **_):
-            if labels is None:
-                raise AssertionError(f"unexpected call: {method} {path}")
-            if method == "DELETE":
-                response = next(deletes)
-                if isinstance(response, Exception):
-                    raise response
-                return response
-            if "/events?" in path:
-                return events
-            return _issue(labels)
+            if labels is not None and method == "GET":
+                if path == "repos/owner/repo/issues/42":
+                    return _issue(labels)
+                if path.startswith("repos/owner/repo/issues/42/events?"):
+                    return events
+            if labels is not None and method == "DELETE":
+                if path.startswith("repos/owner/repo/issues/42/labels/"):
+                    response = next(deletes)
+                    if isinstance(response, Exception):
+                        raise response
+                    return response
+            # main() turns some exceptions into an exit code, so the request is
+            # recorded and the test fails below whatever main() does with it.
+            unexpected.append(f"{method} {path}")
+            raise AssertionError(f"unexpected request: {method} {path}")
 
         out = io.StringIO()
         with patch.dict(os.environ, {"ADDED_LABEL": added}):
             with patch.object(lc, "gh_api", side_effect=fake_gh_api) as mock_api:
                 with redirect_stdout(out), redirect_stderr(out):
                     code = emxl.main()
+        self.assertEqual([], unexpected)
         return code, mock_api.call_args_list, out.getvalue()
 
     def _deleted(self, calls) -> list[str]:
@@ -305,7 +313,7 @@ class TestMain(unittest.TestCase):
         events = _labeled_events("p1", "p2")
         _, calls, out = self._run("p1", ["p1", "p2"], None, events=events)
         self.assertEqual(["p1"], self._deleted(calls))
-        self.assertIn("'p2' was added to #42 after 'p1', so 'p1' goes.", out)
+        self.assertIn("'p1' was added to #42 before 'p2', so it goes.", out)
 
     def test_events_are_read_only_when_something_conflicts(self):
         _, calls, _ = self._run("p1", ["p1", "ci"])
@@ -369,6 +377,36 @@ class TestMain(unittest.TestCase):
             self.assertFalse(os.path.exists(output_path))
         self.assertEqual([], self._deleted(api.call_args_list))
         self.assertIn("Error fetching the events of #42", err.getvalue())
+
+    def _survivors_by_run(self, sets, prefixes, added_in_order) -> dict[str, list[str]]:
+        """Run main() for each label of *added_in_order* on the same snapshot.
+
+        The item carries every one of them, added in that order. Returns, per
+        run, the labels it removed.
+        """
+        env = {"EXCLUSIVE_SETS": json.dumps(sets), "EXCLUSIVE_PREFIXES": json.dumps(prefixes)}
+        events = _labeled_events(*added_in_order)
+        removed = {}
+        with patch.dict(os.environ, env):
+            for added in added_in_order:
+                nones = [None] * len(added_in_order)
+                _, calls, _ = self._run(added, list(added_in_order), *nones, events=events)
+                removed[added] = self._deleted(calls)
+        return removed
+
+    def test_every_run_of_a_race_removes_the_same_labels_when_groups_overlap(self):
+        # Each case's labels are linked through more than one set or prefix
+        # group, so a run that weighed only its own label's direct conflicts
+        # would pick a different survivor from another run's.
+        cases = [
+            ([["a", "b"], ["a", "c"]], [], ["c", "a", "b"], ["a"]),
+            ([["a", "b"], ["b", "c"]], [], ["a", "b", "c"], ["b"]),
+            ([["p1", "urgent"]], ["p"], ["urgent", "p1", "p2"], ["p1"]),
+        ]
+        for sets, prefixes, added_in_order, expected in cases:
+            with self.subTest(sets=sets, prefixes=prefixes):
+                removed = self._survivors_by_run(sets, prefixes, added_in_order)
+                self.assertEqual({added: expected for added in added_in_order}, removed)
 
     # ------------------------------------------------------------------
     # Failures
