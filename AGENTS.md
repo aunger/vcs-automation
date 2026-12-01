@@ -3,7 +3,7 @@
 - The development cycle for an issue or PR is the `orchestrate` plugin from [aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde), which the user starts with `/orchestrate <issue-number>`.
   Asked to address an issue or PR without an assigned role, say so rather than taking a role yourself.
   Its settings for this repository are in `.claude/orchestrate.json`.
-- `.claude/install-plugins.sh` installs the plugins `.claude/vcs-automation-tools` pins; the session-start hook runs it in cloud sessions.
+- `.claude/install-plugins.sh` installs the plugins `.claude/vcs-automation-tools` pins, by running dot-and-tilde's install script fetched at that pin; the session-start hook runs it in cloud sessions.
   If a plugin skill is missing and your working directory is outside this repository, ask the user for a session with only this repository attached; otherwise run the script and ask the user to run `/reload-skills`.
   Without plugins, the skills' text is in dot-and-tilde's `plugins/agent-citizenship/skills/`.
 - Use the `agent-citizenship` skills: `pr-creation` for PRs, `code-edit` for code, and `writing` for issues and comments.

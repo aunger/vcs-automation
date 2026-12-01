@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test_plugin_marketplace.sh: checks .claude/vcs-automation-tools/.claude-plugin/marketplace.json,
 # the marketplace .claude/install-plugins.sh installs this repository's Claude Code
-# plugins from.
+# plugins from, with aunger/dot-and-tilde's install script fetched at its pin.
 #
 # Every entry must be a git-subdir source in aunger/dot-and-tilde, at
 # plugins/<entry name>, pinned by a full 40-character commit SHA, and every entry
