@@ -1,16 +1,19 @@
 name: Enforce mutually exclusive labels
 description: >-
   When a label is added that belongs to a mutually exclusive set or prefix
-  group, remove the other labels of that set or group from the issue or pull
-  request, so at most one is present.
+  group, keep the newest label of that set or group on the issue or pull
+  request and remove the others, so at most one is present.
 
 # Caller: an `issues` or `pull_request` workflow on `labeled`, with
 # `issues: write` (and `pull-requests: write` for pull requests). The action
 # reads the issue or pull request number and the added label from the event,
 # and skips an event whose action is not `labeled` (an `unlabeled` event names
-# the label removed), and with a warning one that has no label. The action needs no
-# checkout. On a fork pull request GITHUB_TOKEN is read-only whatever
-# `permissions:` asks for, so a removal there fails with a 403.
+# the label removed), and with a warning one that has no label. The newest
+# label is the one whose latest `labeled` event, read from the issue events
+# API with the same token, comes last; so of two labels added seconds apart,
+# the later stays whichever run acts first. The action needs no checkout. On a
+# fork pull request GITHUB_TOKEN is read-only whatever `permissions:` asks for,
+# so a removal there fails with a 403.
 
 inputs:
   exclusive-sets:
@@ -33,9 +36,13 @@ inputs:
 outputs:
   removed:
     description: >-
-      JSON array of the labels removed, set once every removal succeeded; empty
-      when nothing was removed. Pass it to check-blocking-labels in the same
-      job as removed-labels.
+      JSON array of labels off the item, set once every removal succeeded:
+      those this run removed, the added label among them when a newer label
+      of its set was on the item, and those of the added label's sets and
+      prefix groups that the item's labels lack and its events show removed
+      since last added, such as one a concurrent run removed. Empty when
+      there are none. Pass it to check-blocking-labels in the same job as
+      removed-labels.
     value: ${{ steps.enforce.outputs.removed }}
 
 runs:

@@ -305,6 +305,88 @@ class TestFetchOpenPullRequests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# fetch_latest_labeled_events
+# ---------------------------------------------------------------------------
+
+
+def _event(kind: str, label: str | None, event_id: int, created_at: str) -> dict:
+    """An issue event; *label* None for an event that names no label."""
+    event = {"id": event_id, "event": kind, "created_at": created_at}
+    if label is not None:
+        event["label"] = {"name": label}
+    return event
+
+
+class TestFetchLatestLabeledEvents(unittest.TestCase):
+    def test_keeps_each_labels_latest_labeled_event_by_lowercased_name(self):
+        events = [
+            _event("labeled", "Verified", 1, "2026-11-29T08:30:01Z"),
+            _event("unlabeled", "verified", 2, "2026-11-29T08:30:02Z"),
+            _event("labeled", "verified", 3, "2026-11-29T08:30:03Z"),
+            _event("unlabeled", "p1", 4, "2026-11-29T08:30:09Z"),
+            _event("closed", None, 5, "2026-11-29T08:30:10Z"),
+            _event("labeled", "p1", 6, "2026-11-29T08:30:04Z"),
+        ]
+        with patch.object(lc, "gh_api", side_effect=[events]) as gh_api:
+            found = lc.fetch_latest_labeled_events("o/r", 7, "tok")
+        self.assertEqual({name: e["id"] for name, e in found.items()}, {"verified": 3, "p1": 6})
+        self.assertEqual(
+            gh_api.call_args[0][0],
+            f"repos/o/r/issues/7/events?per_page={lc.EVENTS_PER_PAGE}&page=1",
+        )
+
+    def test_the_later_time_wins_whatever_the_order_served(self):
+        events = [
+            _event("labeled", "p1", 9, "2026-11-29T08:30:35Z"),
+            _event("labeled", "p1", 8, "2026-11-29T08:30:31Z"),
+        ]
+        with patch.object(lc, "gh_api", side_effect=[events]):
+            self.assertEqual(lc.fetch_latest_labeled_events("o/r", 7, "tok")["p1"]["id"], 9)
+
+    def test_a_tie_in_time_goes_to_the_larger_id(self):
+        events = [
+            _event("labeled", "p1", 9, "2026-11-29T08:30:35Z"),
+            _event("labeled", "p1", 8, "2026-11-29T08:30:35Z"),
+        ]
+        with patch.object(lc, "gh_api", side_effect=[events]):
+            self.assertEqual(lc.fetch_latest_labeled_events("o/r", 7, "tok")["p1"]["id"], 9)
+
+    def test_paginates_until_a_short_page(self):
+        full_page = [
+            _event("commented", None, n, "2026-11-29T08:00:00Z") for n in range(lc.EVENTS_PER_PAGE)
+        ]
+        last_page = [_event("labeled", "p1", 500, "2026-11-29T09:00:00Z")]
+        with patch.object(lc, "gh_api", side_effect=[full_page, last_page]) as gh_api:
+            found = lc.fetch_latest_labeled_events("o/r", 7, "tok")
+        self.assertEqual(list(found), ["p1"])
+        self.assertEqual(gh_api.call_count, 2)
+        self.assertIn("page=2", gh_api.call_args[0][0])
+
+    def test_no_events_yields_an_empty_mapping(self):
+        with patch.object(lc, "gh_api", side_effect=[[]]):
+            self.assertEqual(lc.fetch_latest_labeled_events("o/r", 7, "tok"), {})
+
+    def test_an_api_error_propagates(self):
+        with patch.object(lc, "gh_api", side_effect=_http_error(500)):
+            with self.assertRaises(urllib.error.HTTPError):
+                lc.fetch_latest_labeled_events("o/r", 7, "tok")
+
+    def test_the_unlabeled_events_are_kept_apart_from_the_labeled(self):
+        events = [
+            _event("labeled", "p1", 1, "2026-11-29T08:30:01Z"),
+            _event("unlabeled", "P1", 2, "2026-11-29T08:30:02Z"),
+            _event("unlabeled", "p1", 3, "2026-11-29T08:30:02Z"),
+            _event("labeled", "p1", 4, "2026-11-29T08:30:03Z"),
+            _event("unlabeled", "p2", 5, "2026-11-29T08:30:04Z"),
+            _event("closed", None, 6, "2026-11-29T08:30:05Z"),
+        ]
+        with patch.object(lc, "gh_api", side_effect=[events]):
+            found = lc.fetch_latest_label_events("o/r", 7, "tok")
+        ids = {kind: {name: e["id"] for name, e in found[kind].items()} for kind in found}
+        self.assertEqual(ids, {"labeled": {"p1": 4}, "unlabeled": {"p1": 3, "p2": 5}})
+
+
+# ---------------------------------------------------------------------------
 # fetch_label_names, add_labels
 # ---------------------------------------------------------------------------
 

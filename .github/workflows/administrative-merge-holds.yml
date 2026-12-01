@@ -5,7 +5,7 @@ name: Administrative merge holds
 #
 #   1. enforce-mutually-exclusive-labels, on `labeled` events (issues and pull
 #      requests): when a label of a mutually exclusive set or prefix group is
-#      added, removes the others of that set or group.
+#      added, keeps the newest of that set or group and removes the others.
 #   2. check-blocking-labels, on pull request events: fails while any open pull
 #      request whose head is this commit carries a blocking label. The job's
 #      name, "Administrative merge holds (not failure)", is the required status
