@@ -69,10 +69,11 @@ PY
 }
 
 # Runs the copy from /, with git sending https://github.com/ to $TMP/remote/ and the
-# stand-in exiting $1. Leaves stdout and stderr in $TMP.
+# stand-in exiting $1, and TMPDIR an empty $TMP/tmpdir. Leaves stdout and stderr in $TMP.
 run_bootstrap() {
     printf '%s\n' "$1" > "$MARKETPLACE_DIR/exit-code"
-    (cd / && GIT_CONFIG_COUNT=1 \
+    rm -rf "$TMP/tmpdir" && mkdir "$TMP/tmpdir"
+    (cd / && TMPDIR="$TMP/tmpdir" GIT_CONFIG_COUNT=1 \
         GIT_CONFIG_KEY_0="url.file://$TMP/remote/.insteadOf" \
         GIT_CONFIG_VALUE_0="https://github.com/" \
         bash "$CHECKOUT/.claude/install-plugins.sh" > "$TMP/stdout" 2> "$TMP/stderr")
@@ -88,6 +89,11 @@ if [[ "$(cat "$TMP/stdout")" == "pinned install-plugins.sh|1|$MARKETPLACE_DIR" ]
     pass "it runs the script at the pinned commit, not the tip, with the marketplace directory as its one argument"
 else
     fail "it should run the pinned commit's script with the marketplace directory, got: $(cat "$TMP/stdout")"
+fi
+if [[ -z "$(ls -A "$TMP/tmpdir")" ]]; then
+    pass "it removes its temporary repository"
+else
+    fail "it should remove its temporary repository, left: $(ls -A "$TMP/tmpdir")"
 fi
 if run_bootstrap 4; then
     fail "it should exit with the fetched script's status, 4, but exited 0"
