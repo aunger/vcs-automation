@@ -12,17 +12,17 @@
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/orchestrate",
-        "sha": "02e8d3fcf607f0fe009d3997e32ffab6420b7c0b"
+        "sha": "e177b9a90d20a1918152eb677b5057d0b9477896"
       }
     },
     {
       "name": "github-supplement",
-      "description": "GitHub REST helpers on PATH, and hooks that fetch after sub-agents, read back GitHub writes, and keep worktree agents in their own scratchpad subdirectory.",
+      "description": "GitHub REST helpers on PATH, and hooks that fetch after sub-agents, read back GitHub writes, and give every agent the scratchpad rule, warning worktree agents that leave their own scratchpad subdirectory.",
       "source": {
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/github-supplement",
-        "sha": "02e8d3fcf607f0fe009d3997e32ffab6420b7c0b"
+        "sha": "e177b9a90d20a1918152eb677b5057d0b9477896"
       }
     },
     {
@@ -32,7 +32,7 @@
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/bag-o-agents",
-        "sha": "02e8d3fcf607f0fe009d3997e32ffab6420b7c0b"
+        "sha": "e177b9a90d20a1918152eb677b5057d0b9477896"
       }
     },
     {
@@ -42,7 +42,7 @@
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/agent-citizenship",
-        "sha": "02e8d3fcf607f0fe009d3997e32ffab6420b7c0b"
+        "sha": "e177b9a90d20a1918152eb677b5057d0b9477896"
       }
     }
   ]

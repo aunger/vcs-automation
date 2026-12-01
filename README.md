@@ -41,8 +41,8 @@ Each action's `action.yml` documents its inputs, and the permissions and trigger
   `dependency-audit/requirements-audit.in` and `.txt` are the lock for `pip-audit` alone.
 - `test_action_files.py` checks every `action.yml` for the mistakes the actions' own tests cannot see.
 - `test_workflows.py` checks this repository's own workflows: that every action runs in one, that each local `uses:` has a checkout holding what it needs, and that the copies of each shared label table agree.
-- `.claude/` and `AGENTS.md` set up Claude Code sessions: the plugins they install from aunger/dot-and-tilde, and the orchestrate plugin's settings.
-  `test_install_plugins.sh`, `test_plugin_marketplace.sh` and `test_orchestrate_config.py` test them.
+- `.claude/` and `AGENTS.md` set up Claude Code sessions: the plugins they install from aunger/dot-and-tilde, with its install script fetched at the commit they pin, and the orchestrate plugin's settings.
+  `test_session_start.sh`, `test_plugin_marketplace.sh` and `test_orchestrate_config.py` test them.
 
 An action that needs a third-party package installs the lock into a virtual environment first, with `install-pinned-requirements`, so no job depends on what its runner image ships.
 The scripts of the other actions use only the standard library.
