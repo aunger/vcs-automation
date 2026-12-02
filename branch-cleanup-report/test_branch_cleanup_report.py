@@ -72,14 +72,16 @@ def classify(branches, *, reaches=None, pulls=(), merged=(), protected=(), keep=
 IN_MAIN = bcr.Reach(True, frozenset())
 
 
+IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+
+
 def run(repo_dir: str, *args: str) -> str:
     return bcr.git(repo_dir, *args).stdout.strip()
 
 
 def commit(repo_dir: str, message: str) -> str:
     """Commit nothing on *repo_dir*'s current branch with *message*, and return the new sha."""
-    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    run(repo_dir, *identity, "commit", "-q", "--allow-empty", "-m", message)
+    run(repo_dir, *IDENTITY, "commit", "-q", "--allow-empty", "-m", message)
     return run(repo_dir, "rev-parse", "HEAD")
 
 
