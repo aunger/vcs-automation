@@ -154,13 +154,19 @@ class Verdict:
 # ---------------------------------------------------------------------------
 
 
-def git(repo_dir: str, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    """Run git in *repo_dir* and return the completed process, with text output."""
+def git(
+    repo_dir: str, *args: str, check: bool = True, stdin: str | None = None
+) -> subprocess.CompletedProcess:
+    """Run git in *repo_dir*, with *stdin* as its input, and return the completed process."""
     executable = shutil.which("git")
     if executable is None:
         raise RuntimeError("git is not on PATH")
     return subprocess.run(
-        [executable, "-C", repo_dir, *args], check=check, capture_output=True, text=True
+        [executable, "-C", repo_dir, *args],
+        check=check,
+        capture_output=True,
+        text=True,
+        input=stdin,
     )
 
 
@@ -188,17 +194,54 @@ def read_branches(repo_dir: str) -> list[Branch]:
     return sorted(branches, key=lambda b: b.name)
 
 
-def reach(repo_dir: str, default: str, sha: str) -> Reach:
-    """Return where *sha* is reachable from, among the fetched refs."""
-    refs = git(
-        repo_dir, "for-each-ref", f"--contains={sha}", "--format=%(refname)", HEADS, PULLS
-    ).stdout.split()
-    pulls = frozenset(
-        int(ref.removeprefix(PULLS))
-        for ref in refs
-        if ref.startswith(PULLS) and ref.removeprefix(PULLS).isdigit()
-    )
-    return Reach(HEADS + default in refs, pulls)
+def reaches(repo_dir: str, default: str, shas: Iterable[str]) -> dict[str, Reach]:
+    """Return where each of *shas* is reachable from, among the fetched refs.
+
+    It takes two git calls whatever the number of *shas* and refs: one lists the default
+    branch and the pull request heads, and one walks the history under them, parents first.
+    The walk gives each commit a bit set of the *shas* it reaches, its own bit and its parents'
+    sets together, and a ref reaches a sha when its tip's set holds that sha's bit.
+    """
+    bits = {sha: 1 << i for i, sha in enumerate(dict.fromkeys(shas))}
+    default_tip = None
+    pull_tips: dict[int, str] = {}
+    listed = git(
+        repo_dir, "for-each-ref", "--format=%(objectname) %(refname)", HEADS + default, PULLS
+    ).stdout
+    for line in listed.splitlines():
+        tip, ref = line.split(" ", 1)
+        if ref == HEADS + default:
+            default_tip = tip
+        elif ref.startswith(PULLS) and ref.removeprefix(PULLS).isdigit():
+            pull_tips[int(ref.removeprefix(PULLS))] = tip
+    tips = {*pull_tips.values(), *([default_tip] if default_tip else [])}
+    reached: dict[str, int] = {}
+    if tips:
+        walk = git(
+            repo_dir,
+            "rev-list",
+            "--topo-order",
+            "--reverse",
+            "--parents",
+            "--stdin",
+            stdin="".join(f"{tip}\n" for tip in sorted(tips)),
+        ).stdout
+        for line in walk.splitlines():
+            commit, *parents = line.split()
+            mask = bits.get(commit, 0)
+            for parent in parents:
+                # A shallow clone's walk can name a parent it never lists.
+                mask |= reached.get(parent, 0)
+            reached[commit] = mask
+    in_default = reached.get(default_tip, 0)
+    pull_masks = {number: reached.get(tip, 0) for number, tip in pull_tips.items()}
+    return {
+        sha: Reach(
+            bool(in_default & bit),
+            frozenset(number for number, mask in pull_masks.items() if mask & bit),
+        )
+        for sha, bit in bits.items()
+    }
 
 
 def is_ancestor(repo_dir: str, sha: str, ref: str) -> bool:
@@ -500,14 +543,15 @@ def gather(args: argparse.Namespace, token: str) -> tuple[str, list[dict], list[
     merged = merged_into_default(
         pulls, default, lambda sha: is_ancestor(args.git_dir, sha, HEADS + default)
     )
+    branches = read_branches(args.git_dir)
     verdicts = classify(
-        read_branches(args.git_dir),
+        branches,
         default=default,
         protected=protected,
         pulls=pulls,
         repo=args.repo,
         keep_patterns=args.keep,
-        reach_of=lambda sha: reach(args.git_dir, default, sha),
+        reach_of=reaches(args.git_dir, default, [b.sha for b in branches]).__getitem__,
         merged=merged,
         now=datetime.datetime.now(datetime.UTC),
         grace=datetime.timedelta(days=args.grace_days),

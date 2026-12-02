@@ -5,7 +5,9 @@
 and reachability.
 The git helpers are tested against real repositories built under a temporary directory: an
 origin with a merged branch, a squash-merged branch whose pull request head the origin
-carries, and an unmerged branch, fetched into a shallow clone.
+carries, and an unmerged branch, fetched into a shallow clone; and, for `reaches()`, a
+repository with a merge and several pull request heads, checked against git's own
+`for-each-ref --contains`.
 """
 
 import datetime
@@ -303,20 +305,86 @@ class TestGit(unittest.TestCase):
         pulled = bcr.git(self.clone, "rev-parse", bcr.PULLS + "1").stdout.strip()
         self.assertEqual(self.squashed, pulled)
 
-    def test_reach(self):
-        self.assertEqual(bcr.Reach(True, frozenset({1})), bcr.reach(self.clone, "main", self.base))
-        self.assertEqual(
-            bcr.Reach(False, frozenset({1})), bcr.reach(self.clone, "main", self.squashed)
-        )
-        self.assertEqual(
-            bcr.Reach(False, frozenset()), bcr.reach(self.clone, "main", self.unmerged)
-        )
+    def test_reaches(self):
+        got = bcr.reaches(self.clone, "main", [self.base, self.squashed, self.unmerged])
+        self.assertEqual(bcr.Reach(True, frozenset({1})), got[self.base])
+        self.assertEqual(bcr.Reach(False, frozenset({1})), got[self.squashed])
+        self.assertEqual(bcr.Reach(False, frozenset()), got[self.unmerged])
 
     def test_is_ancestor(self):
         main = bcr.HEADS + "main"
         self.assertTrue(bcr.is_ancestor(self.clone, self.squash, main))
         self.assertFalse(bcr.is_ancestor(self.clone, self.unmerged, main))
         self.assertFalse(bcr.is_ancestor(self.clone, "0" * 40, main))
+
+
+class TestReaches(unittest.TestCase):
+    """`reaches()` over merges and several pull request heads, against `--contains`.
+
+    main:     root - m1 - merge of f2 - m3
+    feature:  m1 - f1 - f2 (pull 2) - f3 (pull 3)
+    side:     root - s1 (pull 4)
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.repo = tmp.name
+        run(cls.repo, "init", "-q", "-b", "main")
+        cls.root = commit(cls.repo, "root")
+        cls.m1 = commit(cls.repo, "m1")
+        run(cls.repo, "checkout", "-q", "-b", "feature")
+        cls.f1 = commit(cls.repo, "f1")
+        cls.f2 = commit(cls.repo, "f2")
+        cls.f3 = commit(cls.repo, "f3")
+        run(cls.repo, "checkout", "-q", "main")
+        run(cls.repo, *IDENTITY, "merge", "-q", "--no-ff", "-m", "merge", cls.f2)
+        cls.merge = run(cls.repo, "rev-parse", "HEAD")
+        cls.m3 = commit(cls.repo, "m3")
+        run(cls.repo, "checkout", "-q", "-b", "side", cls.root)
+        cls.s1 = commit(cls.repo, "s1")
+        for ref, sha in [
+            (bcr.HEADS + "main", cls.m3),
+            (bcr.HEADS + "feature", cls.f3),
+            (bcr.PULLS + "2", cls.f2),
+            (bcr.PULLS + "3", cls.f3),
+            (bcr.PULLS + "4", cls.s1),
+        ]:
+            run(cls.repo, "update-ref", ref, sha)
+        cls.commits = [cls.root, cls.m1, cls.f1, cls.f2, cls.f3, cls.merge, cls.m3, cls.s1]
+
+    def test_reach_through_a_merge_and_each_pull_head(self):
+        got = bcr.reaches(self.repo, "main", self.commits)
+        self.assertEqual(bcr.Reach(True, frozenset({2, 3, 4})), got[self.root])
+        self.assertEqual(bcr.Reach(True, frozenset({2, 3})), got[self.f1])
+        self.assertEqual(bcr.Reach(True, frozenset({2, 3})), got[self.f2])
+        self.assertEqual(bcr.Reach(False, frozenset({3})), got[self.f3])
+        self.assertEqual(bcr.Reach(True, frozenset()), got[self.m3])
+        self.assertEqual(bcr.Reach(False, frozenset({4})), got[self.s1])
+
+    def test_matches_for_each_ref_contains(self):
+        got = bcr.reaches(self.repo, "main", self.commits)
+        for sha in self.commits:
+            refs = run(
+                self.repo,
+                "for-each-ref",
+                f"--contains={sha}",
+                "--format=%(refname)",
+                bcr.HEADS,
+                bcr.PULLS,
+            ).split()
+            pulls = frozenset(
+                int(ref.removeprefix(bcr.PULLS)) for ref in refs if ref.startswith(bcr.PULLS)
+            )
+            self.assertEqual(bcr.Reach(bcr.HEADS + "main" in refs, pulls), got[sha], sha)
+
+    def test_a_sha_named_twice_or_reached_by_nothing(self):
+        tree = f"{self.root}^{{tree}}"
+        unreached = run(self.repo, *IDENTITY, "commit-tree", "-m", "loose", tree)
+        got = bcr.reaches(self.repo, "main", [self.s1, self.s1, unreached])
+        self.assertEqual({self.s1, unreached}, set(got))
+        self.assertEqual(bcr.Reach(False, frozenset()), got[unreached])
 
 
 SHA_A = "a" * 40
