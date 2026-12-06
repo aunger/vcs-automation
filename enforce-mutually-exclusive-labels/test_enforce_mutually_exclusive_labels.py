@@ -30,7 +30,7 @@ ACTION_YML = Path(__file__).resolve().parent / "action.yml"
 # the orchestrate plugin's label protocol and carry a snooze ladder.
 SNOOZE_LABELS = [f"snooze {days} days" for days in (3, 7, 14, 30, 90, 180)]
 EXCLUSIVE_SETS = [
-    ["p1", "p2", "p3"],
+    ["p1", "p2", "p3", "p4"],
     ["verification needed", "verified"],
     ["changes requested", "changes done"],
     ["orchestrate", "orchestrating"],
