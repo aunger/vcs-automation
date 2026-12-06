@@ -36,8 +36,8 @@ jobs:
       - name: Install Claude Code
         # For test_plugin_marketplace.sh's `claude plugin validate`, which fails
         # under GitHub Actions without the CLI. npm ci installs the version
-        # .github/claude-code pins, checked against its lock.
-        working-directory: .github/claude-code
+        # tests/claude-code pins, checked against its lock.
+        working-directory: tests/claude-code
         run: |
           npm ci
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"

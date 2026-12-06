@@ -85,8 +85,12 @@ updates:
           - "pip-audit"
 
   # The Claude Code CLI test.yml installs for `claude plugin validate`.
+  # It is outside .github/ because GitHub refused every pull request this entry
+  # tried to open while the pin was in .github/claude-code ("The request
+  # contains invalid or unauthorized changes"), as it is reported to for files
+  # under .github/ in any ecosystem but github-actions.
   - package-ecosystem: "npm"
-    directory: "/.github/claude-code"
+    directory: "/tests/claude-code"
     schedule:
       interval: "weekly"
       day: "monday"
