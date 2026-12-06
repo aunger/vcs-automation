@@ -2,7 +2,7 @@ version: 2
 updates:
   # Third-party actions: "/" covers the workflows, and "/*" each action's
   # <action>/action.yml, which Dependabot reads only in a directory it is given.
-  # The actions use none today; test_action_files.py requires any that one adds
+  # The actions use none today; tests/test_action_files.py requires any that one adds
   # to be pinned to a full commit SHA, and checks this entry still reaches every
   # action's directory.
   - package-ecosystem: "github-actions"
@@ -39,7 +39,7 @@ updates:
   # python-transitive is `*` minus the pins, so a package a future bump pulls in
   # joins it without an edit here.
   # Names are PEP 503-normalized (pyyaml, not PyYAML), the form the uv parser
-  # gives. test_action_files.py checks these lists against the .in pins, less
+  # gives. tests/test_action_files.py checks these lists against the .in pins, less
   # its WORKAROUND_PINS (typing-extensions, which requirements-audit.in explains),
   # and that each requirements file is reached by exactly one entry.
   # Two groups want at most two pull requests per entry, inside the default limit
@@ -85,10 +85,6 @@ updates:
           - "pip-audit"
 
   # The Claude Code CLI test.yml installs for `claude plugin validate`.
-  # It is outside .github/ because GitHub refused every pull request this entry
-  # tried to open while the pin was in .github/claude-code ("The request
-  # contains invalid or unauthorized changes"), as it is reported to for files
-  # under .github/ in any ecosystem but github-actions.
   - package-ecosystem: "npm"
     directory: "/tests/claude-code"
     schedule:

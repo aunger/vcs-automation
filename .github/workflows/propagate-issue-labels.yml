@@ -17,7 +17,7 @@ name: Propagate issue labels
 # which an issue and its pull request carry separately, and "agents", which
 # label-by-files.yml decides from the changed files. `exclusive-sets` and
 # `exclusive-prefixes` are administrative-merge-holds.yml's. The same three
-# tables go to reconcile-issue-labels.yml; test_workflows.py fails when any
+# tables go to reconcile-issue-labels.yml; tests/test_workflows.py fails when any
 # copy differs.
 #
 # The checkout takes the default branch by name, so the script that runs with

@@ -9,7 +9,7 @@ name: Label by title
 # count as alternatives; label-by-title/action.yml gives the format.
 # `skip-on-pull-requests` keeps "agents" off pull requests, since
 # label-by-files.yml decides it there from the changed files with an any-file
-# rule; test_workflows.py checks that the two tables agree.
+# rule; tests/test_workflows.py checks that the two tables agree.
 #
 # To apply a rule change to existing issues and pull requests, run
 # label-by-title/backfill_labels_by_title.py with `--workflow` pointing at this

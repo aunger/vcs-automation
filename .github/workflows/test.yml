@@ -34,7 +34,7 @@ jobs:
           node-version: '22'
 
       - name: Install Claude Code
-        # For test_plugin_marketplace.sh's `claude plugin validate`, which fails
+        # For tests/test_plugin_marketplace.sh's `claude plugin validate`, which fails
         # under GitHub Actions without the CLI. npm ci installs the version
         # tests/claude-code pins, checked against its lock.
         working-directory: tests/claude-code
