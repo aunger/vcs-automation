@@ -47,7 +47,7 @@ jobs:
           rules: |
             {
               "documentation": {"mode": "every-file", "paths": ["**/*.md"]},
-              "ci": {"mode": "every-file", "paths": [".github/**"]},
+              "ci": {"mode": "every-file", "paths": [".github/**", "tests/claude-code/**"]},
               "agents": {
                 "mode": "any-file",
                 "paths": ["**/AGENTS.md", "**/CLAUDE.md", ".claude/**"]
