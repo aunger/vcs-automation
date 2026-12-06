@@ -15,7 +15,7 @@ pil = ril.pil
 
 # A caller's tables, as one would pass them to the action.
 EXCLUDED_LABELS = ["orchestrating", "agents"]
-EXCLUSIVE_SETS = [["p1", "p2", "p3"], ["orchestrate", "orchestrating"]]
+EXCLUSIVE_SETS = [["p1", "p2", "p3", "p4"], ["orchestrate", "orchestrating"]]
 EXCLUSIVE_PREFIXES = ["c-a-", "c-r-"]
 
 CONFIG = pil.Config(

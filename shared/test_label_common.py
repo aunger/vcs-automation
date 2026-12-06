@@ -677,7 +677,7 @@ class TestParseSnoozeLabels(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 _SETS = [
-    frozenset({"p1", "p2", "p3"}),
+    frozenset({"p1", "p2", "p3", "p4"}),
     frozenset({"verification needed", "verified"}),
 ]
 
@@ -704,12 +704,12 @@ class TestExclusiveRules(unittest.TestCase):
                 self.assertTrue(self.rules.governs(label))
 
     def test_does_not_govern_others(self):
-        for label in ("bug", "", "c-a", "automated tests", "p4"):
+        for label in ("bug", "", "c-a", "automated tests", "p5"):
             with self.subTest(label=label):
                 self.assertFalse(self.rules.governs(label))
 
     def test_conflicts_with_the_other_members_of_its_set(self):
-        self.assertEqual(self.rules.conflicts("p1", ["p2", "ci", "p3"]), ["p2", "p3"])
+        self.assertEqual(self.rules.conflicts("p1", ["p2", "ci", "p3", "p4"]), ["p2", "p3", "p4"])
 
     def test_never_conflicts_with_itself_in_any_case(self):
         self.assertEqual(self.rules.conflicts("P1", ["p1", "p2"]), ["p2"])

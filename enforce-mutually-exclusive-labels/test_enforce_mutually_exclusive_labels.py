@@ -30,7 +30,7 @@ ACTION_YML = Path(__file__).resolve().parent / "action.yml"
 # the orchestrate plugin's label protocol and carry a snooze ladder.
 SNOOZE_LABELS = [f"snooze {days} days" for days in (3, 7, 14, 30, 90, 180)]
 EXCLUSIVE_SETS = [
-    ["p1", "p2", "p3"],
+    ["p1", "p2", "p3", "p4"],
     ["verification needed", "verified"],
     ["changes requested", "changes done"],
     ["orchestrate", "orchestrating"],
@@ -242,9 +242,9 @@ class TestMain(unittest.TestCase):
         self.assertEqual(self._deleted(calls), ["p2"])
 
     def test_removes_every_other_member_of_the_set(self):
-        code, calls, _ = self._run("p1", ["p2", "p3", "ci"], None, None)
+        code, calls, _ = self._run("p1", ["p2", "p3", "p4", "ci"], None, None, None)
         self.assertEqual(code, 0)
-        self.assertEqual(self._deleted(calls), ["p2", "p3"])
+        self.assertEqual(self._deleted(calls), ["p2", "p3", "p4"])
 
     def test_does_not_remove_when_no_conflicts(self):
         code, calls, output = self._run("p1", ["ci", "bug", "p1"])

@@ -24,7 +24,7 @@ EXCLUDED_LABELS = [
     "agents",
 ]
 EXCLUSIVE_SETS = [
-    ["p1", "p2", "p3"],
+    ["p1", "p2", "p3", "p4"],
     ["verification needed", "verified"],
     ["changes requested", "changes done"],
     ["orchestrate", "orchestrating"],
