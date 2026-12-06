@@ -8,7 +8,8 @@ inputs:
   paths:
     description: >-
       Directories to search for tests, one per line, relative to the workspace.
-      Directories whose names start with a dot are not searched.
+      Directories whose names start with a dot, and node_modules directories,
+      are not searched.
     required: false
     default: .
   kind:

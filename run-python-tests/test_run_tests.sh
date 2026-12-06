@@ -142,11 +142,13 @@ run_in "$C" TEST_PATHS=nope; rc=$?
 [[ $rc -eq 2 ]] && pass "exits 2" || fail "exit code $rc"
 grep -q "not a directory: nope" "$C/../out.log" && pass "names the path" || fail "output: $(cat "$C/../out.log")"
 
-echo "== (j) dot-directories are not searched"
+echo "== (j) dot-directories and node_modules are not searched"
 C="$TMP/j/repo"; mkdir -p "$C"
 shell_test "$C/.venv/test_bad.sh" 1
 shell_test "$C/.git/hooks/test_bad.sh" 1
 python_test "$C/.venv/test_bad.py" fail
+shell_test "$C/tests/claude-code/node_modules/pkg/test_bad.sh" 1
+python_test "$C/tests/claude-code/node_modules/pkg/test_bad.py" fail
 shell_test "$C/test_ok.sh"
 run_in "$C"; rc=$?
 [[ $rc -eq 0 ]] && pass "exits 0" || fail "exit code $rc: $(cat "$C/../out.log")"

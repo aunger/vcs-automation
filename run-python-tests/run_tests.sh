@@ -2,7 +2,7 @@
 # run_tests.sh -- run a repository's shell and Python unit tests.
 #
 # Shell tests are every file named test_*.sh under the search paths, each run
-# with bash.
+# with bash. Dot-directories and node_modules directories are not searched.
 # Python tests are every directory under them that holds a test_*.py file, each
 # discovered with `python3 -m unittest discover` on its own, except a package
 # directory that another one's discovery already reaches (see below).
@@ -75,14 +75,15 @@ if [[ ${#roots[@]} -eq 0 ]]; then
 fi
 
 # Print every file under the roots whose name matches $1, one per line, sorted,
-# skipping dot-directories. -print rather than GNU find's -printf, so BSD find
+# skipping dot-directories and node_modules, where an npm install's packages
+# could carry test_* files of their own. -print rather than GNU find's -printf, so BSD find
 # works too. A find that fails makes this fail, which a caller cannot miss: the
 # callers run it in a command substitution, not a process substitution, whose
 # status set -e never sees.
 find_tests() {
     local pattern="$1" root
     for root in "${roots[@]}"; do
-        find "$root" -mindepth 1 \( -type d -name '.?*' -prune \) -o \
+        find "$root" -mindepth 1 \( -type d \( -name '.?*' -o -name node_modules \) -prune \) -o \
             -type f -name "$pattern" -print || return 1
     done | sort -u
 }
