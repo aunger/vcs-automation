@@ -709,7 +709,7 @@ class TestExclusiveRules(unittest.TestCase):
                 self.assertFalse(self.rules.governs(label))
 
     def test_conflicts_with_the_other_members_of_its_set(self):
-        self.assertEqual(self.rules.conflicts("p1", ["p2", "ci", "p3"]), ["p2", "p3"])
+        self.assertEqual(self.rules.conflicts("p1", ["p2", "ci", "p3", "p4"]), ["p2", "p3", "p4"])
 
     def test_never_conflicts_with_itself_in_any_case(self):
         self.assertEqual(self.rules.conflicts("P1", ["p1", "p2"]), ["p2"])
