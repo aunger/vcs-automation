@@ -8,7 +8,7 @@ name: Reconcile issue labels
 # On demand only (run it from the Actions tab), since a schedule would poll
 # every open pull request indefinitely for a narrow gap.
 #
-# The three tables are propagate-issue-labels.yml's; test_workflows.py fails
+# The three tables are propagate-issue-labels.yml's; tests/test_workflows.py fails
 # when the copies differ.
 #
 # The checkout takes the default branch by name, so a run started from another

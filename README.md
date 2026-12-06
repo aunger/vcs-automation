@@ -39,10 +39,11 @@ Each action's `action.yml` documents its inputs, and the permissions and trigger
   An action reaches them by relative path, which works because a `uses:` fetches this whole repository at the pinned commit.
 - `requirements.in` and `requirements.txt` are the Python dependencies of the scripts, as a hash-pinned lock.
   `dependency-audit/requirements-audit.in` and `.txt` are the lock for `pip-audit` alone.
-- `test_action_files.py` checks every `action.yml` for the mistakes the actions' own tests cannot see.
-- `test_workflows.py` checks this repository's own workflows: that every action runs in one, that each local `uses:` has a checkout holding what it needs, and that the copies of each shared label table agree.
+- `tests/test_action_files.py` checks every `action.yml` for the mistakes the actions' own tests cannot see.
+- `tests/test_workflows.py` checks this repository's own workflows: that every action runs in one, that each local `uses:` has a checkout holding what it needs, and that the copies of each shared label table agree.
 - `.claude/` and `AGENTS.md` set up Claude Code sessions: the plugins they install from aunger/dot-and-tilde, with its install script fetched at the commit they pin, and the orchestrate plugin's settings.
-  `test_session_start.sh`, `test_plugin_marketplace.sh` and `test_orchestrate_config.py` test them.
+  `tests/test_session_start.sh`, `tests/test_plugin_marketplace.sh` and `tests/test_orchestrate_config.py` test them.
+- `tests/claude-code/` pins the Claude Code CLI that CI installs for `tests/test_plugin_marketplace.sh`'s `claude plugin validate`.
 
 An action that needs a third-party package installs the lock into a virtual environment first, with `install-pinned-requirements`, so no job depends on what its runner image ships.
 The scripts of the other actions use only the standard library.
@@ -121,7 +122,7 @@ Every other workflow checks out the default branch by name, so a job holding wri
 A change to one of those actions is therefore run by its workflow only once it is merged; its own tests are what exercise it before then.
 
 `administrative-merge-holds.yml` is wired as "The merge gate and orchestrate's labels" above describes, since this repository uses that protocol: its job is `Administrative merge holds (not failure)`.
-The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.yml`, `reconcile-issue-labels.yml`, `snooze-issues.yml`, `wake-snoozed-issues.yml`, `label-by-title.yml` and `label-by-files.yml` share the copies "Label actions" lists, and `test_workflows.py` fails when they differ.
+The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.yml`, `reconcile-issue-labels.yml`, `snooze-issues.yml`, `wake-snoozed-issues.yml`, `label-by-title.yml` and `label-by-files.yml` share the copies "Label actions" lists, and `tests/test_workflows.py` fails when they differ.
 
 `branch-cleanup-report.yml`'s delete job runs in the `branch-deletion` environment, which needs required reviewers and should be limited to deployments from `main`; without reviewers the job starts unapproved and deletes nothing.
 

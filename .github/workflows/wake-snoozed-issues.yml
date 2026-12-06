@@ -9,7 +9,7 @@ name: Wake snoozed issues
 #
 # `snooze-labels` is snooze-issues.yml's table, and `remove-on-wake` is the
 # orchestrate protocol's six labels, which propagate-issue-labels.yml also
-# never copies, so a woken issue does not resume mid-cycle; test_workflows.py
+# never copies, so a woken issue does not resume mid-cycle; tests/test_workflows.py
 # checks both pairings.
 #
 # The checkout takes the default branch by name, so a manual run started from

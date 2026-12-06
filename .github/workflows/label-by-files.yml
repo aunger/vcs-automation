@@ -9,7 +9,7 @@ name: Label by changed files
 # added when any changed file matches, and removed when none does. That is why
 # label-by-title.yml skips "agents" on pull requests, and
 # propagate-issue-labels.yml and reconcile-issue-labels.yml never copy it;
-# test_workflows.py checks that the tables agree.
+# tests/test_workflows.py checks that the tables agree.
 #
 # To check a rule change against merged pull requests, or to backfill one, run
 # label-by-files/audit_labels_by_files.py with `--workflow` pointing at this
@@ -47,7 +47,7 @@ jobs:
           rules: |
             {
               "documentation": {"mode": "every-file", "paths": ["**/*.md"]},
-              "ci": {"mode": "every-file", "paths": [".github/**"]},
+              "ci": {"mode": "every-file", "paths": [".github/**", "tests/claude-code/**"]},
               "agents": {
                 "mode": "any-file",
                 "paths": ["**/AGENTS.md", "**/CLAUDE.md", ".claude/**"]

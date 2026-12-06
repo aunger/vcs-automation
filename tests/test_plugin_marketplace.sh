@@ -23,7 +23,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$SCRIPT_DIR"
+REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 MARKETPLACE_DIR="$REPO_ROOT/.claude/vcs-automation-tools"
 MARKETPLACE_JSON="$MARKETPLACE_DIR/.claude-plugin/marketplace.json"
 

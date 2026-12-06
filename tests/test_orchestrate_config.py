@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / ".claude" / "orchestrate.json"
 MARKETPLACE = ROOT / ".claude" / "vcs-automation-tools" / ".claude-plugin" / "marketplace.json"
 WORKFLOWS = ROOT / ".github" / "workflows"
