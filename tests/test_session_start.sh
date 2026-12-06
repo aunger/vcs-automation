@@ -15,7 +15,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$SCRIPT_DIR"
+REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 BOOTSTRAP="$REPO_ROOT/.claude/install-plugins.sh"
 HOOK="$REPO_ROOT/.claude/hooks/session-start.sh"
 

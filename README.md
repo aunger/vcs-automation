@@ -39,10 +39,11 @@ Each action's `action.yml` documents its inputs, and the permissions and trigger
   An action reaches them by relative path, which works because a `uses:` fetches this whole repository at the pinned commit.
 - `requirements.in` and `requirements.txt` are the Python dependencies of the scripts, as a hash-pinned lock.
   `dependency-audit/requirements-audit.in` and `.txt` are the lock for `pip-audit` alone.
-- `test_action_files.py` checks every `action.yml` for the mistakes the actions' own tests cannot see.
-- `test_workflows.py` checks this repository's own workflows: that every action runs in one, that each local `uses:` has a checkout holding what it needs, and that the copies of each shared label table agree.
+- `tests/` holds the tests of the repository as a whole.
+  `tests/test_action_files.py` checks every `action.yml` for the mistakes the actions' own tests cannot see.
+  `tests/test_workflows.py` checks this repository's own workflows: that every action runs in one, that each local `uses:` has a checkout holding what it needs, and that the copies of each shared label table agree.
 - `.claude/` and `AGENTS.md` set up Claude Code sessions: the plugins they install from aunger/dot-and-tilde, with its install script fetched at the commit they pin, and the orchestrate plugin's settings.
-  `test_session_start.sh`, `test_plugin_marketplace.sh` and `test_orchestrate_config.py` test them.
+  `tests/test_session_start.sh`, `tests/test_plugin_marketplace.sh` and `tests/test_orchestrate_config.py` test them.
 
 An action that needs a third-party package installs the lock into a virtual environment first, with `install-pinned-requirements`, so no job depends on what its runner image ships.
 The scripts of the other actions use only the standard library.
