@@ -77,7 +77,7 @@ A project using both pairs them like this:
 - One job, on `pull_request` `[opened, reopened, synchronize, labeled, unlabeled, closed]` and `issues` `[labeled]`, runs `enforce-mutually-exclusive-labels` on `labeled` events, then `check-blocking-labels` on pull request events, passing the first step's `removed` output as `removed-labels`.
   The job's name is a required status check.
 - `blocking-labels` is `["orchestrating", "verification needed", "changes requested", "changes done"]`.
-- `exclusive-sets` holds `["orchestrate", "orchestrating"]`, `["verification needed", "verified"]` and `["changes requested", "changes done"]` as three separate sets, and `exclusive-prefixes` holds `c-a-` and `c-r-`.
+- `exclusive-sets` holds `["orchestrate", "orchestrating"]`, `["verification needed", "verified"]` and `["changes requested", "changes done"]` as three separate sets, and `exclusive-prefixes` holds orchestrate's role labels' prefixes, `model-author-`, `model-reviewer-`, `effort-author-` and `effort-reviewer-`.
   The two review pairs stay apart because they track different things, the before-merging items and the Author and Reviewer round: one set would let `verified` remove `changes requested` and open the gate.
 - Enforcement runs first because it can remove a blocking label (adding `orchestrate` removes `orchestrating`), and a removal made with `GITHUB_TOKEN` starts no new run, so the gate must hear about it in the same job.
 - The project's `.claude/orchestrate.json` leaves the gate's check off `named_checks` and matches it with `ignored_check_regex`: it is red by design for the whole cycle, so the cycle neither waits for it to pass nor treats it as a failure.

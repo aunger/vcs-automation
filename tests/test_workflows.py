@@ -76,7 +76,7 @@ PROTOCOL_SETS = frozenset(
         frozenset({"changes requested", "changes done"}),
     }
 )
-PROTOCOL_PREFIXES = frozenset({"c-a-", "c-r-"})
+PROTOCOL_PREFIXES = frozenset({"model-author-", "model-reviewer-", "effort-author-", "effort-reviewer-"})
 GATE_PULL_REQUEST_TYPES = {"opened", "reopened", "synchronize", "labeled", "unlabeled", "closed"}
 
 
