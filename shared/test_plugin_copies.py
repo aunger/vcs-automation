@@ -19,13 +19,15 @@ this repository's sessions install, and the two cannot drift apart. A change to
 one of these modules is therefore made in dot-and-tilde first, and lands here
 together with the bump of that marketplace pin to a commit that carries it; the
 pull request that makes it here stays red until both agree. Pinning keeps this
-repository's CI from changing with dot-and-tilde's main. Where the fetch fails the test skips with the
-reason, except when CI is set, where it fails.
+repository's CI from changing with dot-and-tilde's main. Where the fetch fails
+the test skips with the reason, except when CI is set, where it fails.
 
 Docstrings and comments are left out of the comparison, which is of the parsed
 definitions: each copy's docstring may say where it came from. orchestrate's
-ci_monitor.py has its own _after_https_scheme, written in its own style, and is
-not compared.
+ci_monitor.py carries a third, identical _after_https_scheme; it is not
+compared here, because dot-and-tilde's own
+plugins/github-supplement/tests/test_helper_copies.py holds it equal to
+github-supplement's copies.
 """
 
 import ast

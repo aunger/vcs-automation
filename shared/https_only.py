@@ -20,11 +20,13 @@ rewrite redirects); `urlopen_https` is for one that uses `urlopen` itself.
 aunger/dot-and-tilde's plugins carry their own copies, so that they import
 nothing from this repository: github-supplement's `_gh_rest.py` and
 `verify_github_write.py` (`_after_https_scheme` and `https_request`), and
-orchestrate's `ci_monitor.py` (`_after_https_scheme`, in its own style).
-A change here is made in github-supplement's copies in the same pass: it lands
-in dot-and-tilde first, then here, together with the bump of the commit
+orchestrate's `ci_monitor.py` (a third, identical `_after_https_scheme`).
+A change here is made in all three copies in the same pass: it lands in
+dot-and-tilde first, then here, together with the bump of the commit
 shared/test_plugin_copies.py compares against to one that carries it.
-ci_monitor.py's copy is not compared.
+That test compares github-supplement's copies with this module;
+dot-and-tilde's own plugins/github-supplement/tests/test_helper_copies.py
+holds ci_monitor.py's copy equal to them.
 
 This module has no `main`; it is imported, not run directly.
 """
