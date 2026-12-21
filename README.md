@@ -130,5 +130,5 @@ The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.ym
 
 Three modules in `shared/` have intentional copies in [aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde)'s `github-supplement` plugin, which imports nothing from here.
 `session_bylines.py`'s byline pattern must match the one in `verify_github_write.py`, so a change to either is made in both in the same pass.
-`shared/test_plugin_copies.py` compares them at a pinned dot-and-tilde commit, so a change lands in dot-and-tilde first, then here with a bump of that pin.
+`shared/test_plugin_copies.py` compares them at the dot-and-tilde commit `.claude/vcs-automation-tools` pins its plugins at, so a change lands in dot-and-tilde first, then here with a bump of that pin.
 `github_headers.py` and `https_only.py` have copies in `_gh_rest.py` and `verify_github_write.py` too.

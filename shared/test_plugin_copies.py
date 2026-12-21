@@ -13,11 +13,13 @@ repository, so two of its scripts carry copies of what this directory defines:
   action removes, or the hook reports a mismatch for every byline stripped.
 
 This test fetches dot-and-tilde at PINNED_COMMIT and fails when a copy and its
-original stop being the same code there. A change to one of these modules is
-therefore made in dot-and-tilde first, and lands here together with the bump of
-PINNED_COMMIT to a commit that carries it; the pull request that makes it here
-stays red until both agree. Pinning keeps this repository's CI from changing
-with dot-and-tilde's main. Where the fetch fails the test skips with the
+original stop being the same code there. PINNED_COMMIT is the commit
+.claude/vcs-automation-tools pins its plugins at, so the test checks the code
+this repository's sessions install, and the two cannot drift apart. A change to
+one of these modules is therefore made in dot-and-tilde first, and lands here
+together with the bump of that marketplace pin to a commit that carries it; the
+pull request that makes it here stays red until both agree. Pinning keeps this
+repository's CI from changing with dot-and-tilde's main. Where the fetch fails the test skips with the
 reason, except when CI is set, where it fails.
 
 Docstrings and comments are left out of the comparison, which is of the parsed
@@ -27,6 +29,7 @@ not compared.
 """
 
 import ast
+import json
 import os
 import shutil
 import subprocess
@@ -35,11 +38,30 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UPSTREAM = "https://github.com/aunger/dot-and-tilde.git"
-# A commit on dot-and-tilde's main. Move it only to another commit on main,
-# which a merge can not make unreachable.
-PINNED_COMMIT = "0090e5bddd5287931628fc8f98e572e41371c96a"
+MARKETPLACE = os.path.join(HERE, "..", ".claude", "vcs-automation-tools", ".claude-plugin", "marketplace.json")
 PLUGIN = "plugins/github-supplement"
 GIT_TIMEOUT_SECONDS = 120
+
+
+
+def pinned_commit(marketplace: dict) -> str:
+    """Return the one dot-and-tilde commit every plugin in *marketplace* is pinned at.
+
+    It must be a commit on dot-and-tilde's main, which a merge can not make
+    unreachable.
+    """
+    shas = {
+        plugin["source"]["sha"]
+        for plugin in marketplace["plugins"]
+        if plugin["source"].get("url") == "aunger/dot-and-tilde"
+    }
+    if len(shas) != 1:
+        raise ValueError(f"the marketplace pins dot-and-tilde at {sorted(shas)}, not at one commit")
+    return shas.pop()
+
+
+with open(MARKETPLACE, encoding="utf-8") as _handle:
+    PINNED_COMMIT = pinned_commit(json.load(_handle))
 
 HTTPS_HELPERS = {
     "github_headers": "github_headers.py",
@@ -167,6 +189,31 @@ class TestComparison(unittest.TestCase):
     def test_a_missing_definition_fails(self):
         with self.assertRaises(AssertionError):
             definition_without_docstring("x = 1\n", "BYLINE_RE", "here")
+
+
+def plugin(url: str, sha: str) -> dict:
+    return {"source": {"source": "git-subdir", "url": url, "path": "plugins/p", "sha": sha}}
+
+
+class TestPinnedCommit(unittest.TestCase):
+    """The commit is the marketplace's one dot-and-tilde pin, or the test refuses to run."""
+
+    def test_the_shared_sha_is_returned(self):
+        marketplace = {"plugins": [plugin("aunger/dot-and-tilde", "a" * 40), plugin("aunger/dot-and-tilde", "a" * 40)]}
+        self.assertEqual(pinned_commit(marketplace), "a" * 40)
+
+    def test_other_repositories_are_ignored(self):
+        marketplace = {"plugins": [plugin("aunger/dot-and-tilde", "a" * 40), plugin("aunger/ersatz", "b" * 40)]}
+        self.assertEqual(pinned_commit(marketplace), "a" * 40)
+
+    def test_two_dot_and_tilde_commits_are_refused(self):
+        marketplace = {"plugins": [plugin("aunger/dot-and-tilde", "a" * 40), plugin("aunger/dot-and-tilde", "b" * 40)]}
+        with self.assertRaises(ValueError):
+            pinned_commit(marketplace)
+
+    def test_no_dot_and_tilde_plugin_is_refused(self):
+        with self.assertRaises(ValueError):
+            pinned_commit({"plugins": [plugin("aunger/ersatz", "b" * 40)]})
 
 
 if __name__ == "__main__":
