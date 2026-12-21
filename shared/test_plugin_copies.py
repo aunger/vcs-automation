@@ -4,8 +4,9 @@
 aunger/dot-and-tilde's github-supplement plugin imports nothing from this
 repository, so two of its scripts carry copies of what this directory defines:
 
-- bin/link_gh_issues.py: github_headers(), and https_only.py's
-  _after_https_scheme() and https_request();
+- bin/_gh_rest.py (the REST layer its gh_*.py helpers import):
+  github_headers(), and https_only.py's _after_https_scheme() and
+  https_request();
 - scripts/verify_github_write.py (a hook that reads back what was written to
   GitHub): the same three, and session_bylines.py's BYLINE_RE and
   strip_bylines(), which must recognize the bylines the strip-session-bylines
@@ -36,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UPSTREAM = "https://github.com/aunger/dot-and-tilde.git"
 # A commit on dot-and-tilde's main. Move it only to another commit on main,
 # which a merge can not make unreachable.
-PINNED_COMMIT = "b8326e01d584f913eee9568c3ba6c94ecaf22c8e"
+PINNED_COMMIT = "0090e5bddd5287931628fc8f98e572e41371c96a"
 PLUGIN = "plugins/github-supplement"
 GIT_TIMEOUT_SECONDS = 120
 
@@ -48,7 +49,7 @@ HTTPS_HELPERS = {
 
 # path in the plugin -> {top-level name: the module here that defines it}
 COPIES = {
-    "bin/link_gh_issues.py": HTTPS_HELPERS,
+    "bin/_gh_rest.py": HTTPS_HELPERS,
     "scripts/verify_github_write.py": {
         **HTTPS_HELPERS,
         "BYLINE_RE": "session_bylines.py",

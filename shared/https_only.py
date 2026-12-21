@@ -18,7 +18,7 @@ variable.
 rewrite redirects); `urlopen_https` is for one that uses `urlopen` itself.
 
 aunger/dot-and-tilde's plugins carry their own copies, so that they import
-nothing from this repository: github-supplement's `link_gh_issues.py` and
+nothing from this repository: github-supplement's `_gh_rest.py` and
 `verify_github_write.py` (`_after_https_scheme` and `https_request`), and
 orchestrate's `ci_monitor.py` (`_after_https_scheme`, in its own style).
 A change here is made in github-supplement's copies in the same pass: it lands
