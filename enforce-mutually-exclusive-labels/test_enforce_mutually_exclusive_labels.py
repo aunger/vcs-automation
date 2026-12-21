@@ -26,8 +26,8 @@ lc = emxl.lc
 
 ACTION_YML = Path(__file__).resolve().parent / "action.yml"
 
-# A real caller's tables: gallery-button-for-pixel-camera's, which pair with
-# the orchestrate plugin's label protocol and carry a snooze ladder.
+# A caller's tables, as one would pass them to the action: process-label sets,
+# a snooze ladder, and prefixes for families of labels.
 SNOOZE_LABELS = [f"snooze {days} days" for days in (3, 7, 14, 30, 90, 180)]
 EXCLUSIVE_SETS = [
     ["p1", "p2", "p3", "p4"],
