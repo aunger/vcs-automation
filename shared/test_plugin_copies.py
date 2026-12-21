@@ -33,6 +33,7 @@ github-supplement's copies.
 import ast
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -43,20 +44,30 @@ UPSTREAM = "https://github.com/aunger/dot-and-tilde.git"
 MARKETPLACE = os.path.join(HERE, "..", ".claude", "vcs-automation-tools", ".claude-plugin", "marketplace.json")
 PLUGIN = "plugins/github-supplement"
 GIT_TIMEOUT_SECONDS = 120
-
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def pinned_commit(marketplace: dict) -> str:
     """Return the one dot-and-tilde commit every plugin in *marketplace* is pinned at.
 
-    It must be a commit on dot-and-tilde's main, which a merge can not make
-    unreachable.
+    It applies the part of tests/test_plugin_marketplace.sh's rule that decides
+    the commit: every plugin's source is in aunger/dot-and-tilde, pinned by a
+    full commit SHA, and all name the same commit. Anything else raises
+    ValueError, with the reason. The commit must be one on
+    dot-and-tilde's main, which a merge can not make unreachable.
     """
-    shas = {
-        plugin["source"]["sha"]
-        for plugin in marketplace["plugins"]
-        if plugin["source"].get("url") == "aunger/dot-and-tilde"
-    }
+    plugins = marketplace.get("plugins") if isinstance(marketplace, dict) else None
+    if not plugins or not isinstance(plugins, list):
+        raise ValueError("the marketplace lists no plugins")
+    shas = set()
+    for plugin in plugins:
+        source = plugin.get("source") if isinstance(plugin, dict) else None
+        if not isinstance(source, dict) or source.get("url") != "aunger/dot-and-tilde":
+            raise ValueError(f"a plugin's source is not in aunger/dot-and-tilde: {plugin!r}")
+        sha = source.get("sha")
+        if not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
+            raise ValueError(f"a plugin's source.sha {sha!r} is not a full 40-character commit SHA")
+        shas.add(sha)
     if len(shas) != 1:
         raise ValueError(f"the marketplace pins dot-and-tilde at {sorted(shas)}, not at one commit")
     return shas.pop()
@@ -204,18 +215,40 @@ class TestPinnedCommit(unittest.TestCase):
         marketplace = {"plugins": [plugin("aunger/dot-and-tilde", "a" * 40), plugin("aunger/dot-and-tilde", "a" * 40)]}
         self.assertEqual(pinned_commit(marketplace), "a" * 40)
 
-    def test_other_repositories_are_ignored(self):
-        marketplace = {"plugins": [plugin("aunger/dot-and-tilde", "a" * 40), plugin("aunger/ersatz", "b" * 40)]}
-        self.assertEqual(pinned_commit(marketplace), "a" * 40)
+    def test_another_repository_is_refused(self):
+        marketplace = {"plugins": [plugin("aunger/dot-and-tilde", "a" * 40), plugin("aunger/ersatz", "a" * 40)]}
+        with self.assertRaisesRegex(ValueError, "not in aunger/dot-and-tilde"):
+            pinned_commit(marketplace)
 
     def test_two_dot_and_tilde_commits_are_refused(self):
         marketplace = {"plugins": [plugin("aunger/dot-and-tilde", "a" * 40), plugin("aunger/dot-and-tilde", "b" * 40)]}
         with self.assertRaises(ValueError):
             pinned_commit(marketplace)
 
-    def test_no_dot_and_tilde_plugin_is_refused(self):
+    def test_no_plugins_is_refused(self):
+        for marketplace in ({}, {"plugins": []}, {"plugins": None}):
+            with self.subTest(marketplace=marketplace), self.assertRaisesRegex(ValueError, "no plugins"):
+                pinned_commit(marketplace)
+
+    def test_a_malformed_entry_is_refused(self):
+        """Each raises ValueError with its reason, not a TypeError, KeyError or AttributeError."""
+        good = plugin("aunger/dot-and-tilde", "a" * 40)
+        ref_pin = {"source": {"source": "git-subdir", "url": "aunger/dot-and-tilde", "ref": "main"}}
+        for entry in (
+            plugin("aunger/dot-and-tilde", None),
+            plugin("aunger/dot-and-tilde", "a" * 7),
+            plugin("aunger/dot-and-tilde", "A" * 40),
+            ref_pin,
+            {"source": "./plugins/p"},
+            {},
+            "not an object",
+        ):
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                pinned_commit({"plugins": [good, entry]})
+
+    def test_a_lone_null_sha_is_refused(self):
         with self.assertRaises(ValueError):
-            pinned_commit({"plugins": [plugin("aunger/ersatz", "b" * 40)]})
+            pinned_commit({"plugins": [plugin("aunger/dot-and-tilde", None)]})
 
 
 if __name__ == "__main__":
