@@ -3,19 +3,18 @@ name: Strip session bylines
 # Runs this repository's own strip-session-bylines action over each issue, pull
 # request, comment and review as it is written or edited.
 #
-# The checkout takes the default branch by name, so the script that runs with
-# write permissions is the current reviewed one, never one a pull request
-# branch supplies, and never a stale base commit. privileged-checkout-guard
-# accepts this ref. That holds only while this file itself comes from the
-# default branch, which review and review-comment runs do not guarantee: see
-# the docstring of strip-session-bylines/strip_session_bylines.py.
+# The checkout takes the default branch by name, so the script is the reviewed
+# one, not one a pull request branch or a stale base commit supplies.
+# privileged-checkout-guard accepts this ref. It is no boundary on the pull
+# request and review events: GitHub reads this file from the pull request's
+# merge ref, so a branch in this repository can change what runs: see the
+# docstring of strip-session-bylines/strip_session_bylines.py.
 #
-# PR descriptions use pull_request_target, which reads this workflow from the
-# default branch (whatever the PR's base), gets a write token on fork pull
-# requests, and runs when a pull request has a merge conflict. The review
-# events have no _target variant: on a fork pull request their token is
-# read-only, so bylines in reviews and review comments there are left in place
-# (the action logs a warning).
+# PR descriptions use pull_request, not pull_request_target, which GitHub
+# blocks in public repositories unless an Actions policy allows it. So on a
+# fork pull request the token is read-only and bylines in its description,
+# reviews and review comments are left in place (the action logs a warning).
+# A pull request with a merge conflict starts no pull_request run.
 #
 # A workflow_dispatch run cleans one whole issue or pull request, named by
 # number: its description and every comment and review on it. That catches
@@ -32,7 +31,7 @@ on:
     types: [opened, edited]
   issue_comment:
     types: [created, edited]
-  pull_request_target:
+  pull_request:
     types: [opened, edited]
   pull_request_review_comment:
     types: [created, edited]

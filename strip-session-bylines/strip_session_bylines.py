@@ -27,13 +27,12 @@ pull_request_review and pull_request_review_comment events that is no
 boundary: the calling workflow comes from the pull request's merge ref, so a
 pull request can change what the job runs.
 This repository's own workflow checks out the default branch and runs the
-local copy. Its issue, issue-comment and PR-description runs (the last through
-pull_request_target) read their workflow file from the default branch, so the
-checkout is a boundary for them. Its review and review-comment runs
-still read the workflow from the merge ref, so a pull request from a branch in
-this repository can change what they run. A manual run uses the workflow on
-whichever branch it is started from, which takes write access to the
-repository.
+local copy. Its issue and issue-comment runs read their workflow file from the
+default branch, so the checkout is a boundary for them. Its PR-description,
+review and review-comment runs read the workflow from the merge ref, so a pull
+request from a branch in this repository can change what they run. A manual
+run uses the workflow on whichever branch it is started from, which takes
+write access to the repository.
 The action handles five event types (pull_request_target is handled as
 pull_request):
 
