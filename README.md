@@ -77,7 +77,7 @@ A project using both pairs them like this:
 - One job, on `pull_request` `[opened, reopened, synchronize, labeled, unlabeled, closed]` and `issues` `[labeled]`, runs `enforce-mutually-exclusive-labels` on `labeled` events, then `check-blocking-labels` on pull request events, passing the first step's `removed` output as `removed-labels`.
   The job's name is a required status check.
 - `blocking-labels` is `["orchestrating", "verification needed", "changes requested", "changes done"]`.
-- `exclusive-sets` holds `["orchestrate", "orchestrating"]`, `["verification needed", "verified"]` and `["changes requested", "changes done"]` as three separate sets, and `exclusive-prefixes` holds `c-a-` and `c-r-`.
+- `exclusive-sets` holds `["orchestrate", "orchestrating"]`, `["verification needed", "verified"]` and `["changes requested", "changes done"]` as three separate sets, and `exclusive-prefixes` holds orchestrate's role labels' prefixes, `model-author-`, `model-reviewer-`, `effort-author-` and `effort-reviewer-`.
   The two review pairs stay apart because they track different things, the before-merging items and the Author and Reviewer round: one set would let `verified` remove `changes requested` and open the gate.
 - Enforcement runs first because it can remove a blocking label (adding `orchestrate` removes `orchestrating`), and a removal made with `GITHUB_TOKEN` starts no new run, so the gate must hear about it in the same job.
 - The project's `.claude/orchestrate.json` leaves the gate's check off `named_checks` and matches it with `ignored_check_regex`: it is red by design for the whole cycle, so the cycle neither waits for it to pass nor treats it as a failure.
@@ -130,5 +130,5 @@ The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.ym
 
 Three modules in `shared/` have intentional copies in [aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde)'s `github-supplement` plugin, which imports nothing from here.
 `session_bylines.py`'s byline pattern must match the one in `verify_github_write.py`, so a change to either is made in both in the same pass.
-`shared/test_plugin_copies.py` compares them at a pinned dot-and-tilde commit, so a change lands in dot-and-tilde first, then here with a bump of that pin.
-`github_headers.py` and `https_only.py` have copies in `link_gh_issues.py` and `verify_github_write.py` too.
+`shared/test_plugin_copies.py` compares them at the dot-and-tilde commit `.claude/vcs-automation-tools` pins its plugins at, so a change lands in dot-and-tilde first, then here with a bump of that pin.
+`github_headers.py` and `https_only.py` have copies in `_gh_rest.py` and `verify_github_write.py` too, and orchestrate's `ci_monitor.py` has a third copy of `_after_https_scheme`, which dot-and-tilde's own tests hold equal to github-supplement's.
