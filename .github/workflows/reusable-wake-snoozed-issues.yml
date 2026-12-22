@@ -1,0 +1,59 @@
+name: Wake snoozed issues (reusable)
+
+# The whole of a repository's wake-snoozed-issues workflow except its triggers,
+# for other repositories and this one's wake-snoozed-issues.yml to call. The
+# caller runs on a daily `schedule`, and `workflow_dispatch` if it likes, and
+# grants `issues: write`; README.md's "Reusable workflows" section gives a
+# caller in full.
+#
+# The default `snooze-labels` is reusable-snooze-issues.yml's, whose comments
+# say what depends on it. The default `remove-on-wake` is the orchestrate
+# protocol's six labels, so a woken issue does not resume mid-cycle; a label the
+# repository does not use is never found on an issue, so the default is harmless
+# without orchestrate.
+#
+# `$/` is this repository at the commit the caller pinned, whichever repository
+# calls, so there is no checkout and no second pin to bump.
+
+on:
+  workflow_call:
+    inputs:
+      snooze-labels:
+        description: JSON object mapping each snooze label to its length in days.
+        type: string
+        required: false
+        default: |
+          {
+            "snooze 3 days": 3,
+            "snooze 7 days": 7,
+            "snooze 14 days": 14,
+            "snooze 30 days": 30,
+            "snooze 90 days": 90,
+            "snooze 180 days": 180
+          }
+      remove-on-wake:
+        description: JSON array of further labels removed from a woken issue.
+        type: string
+        required: false
+        default: |
+          [
+            "orchestrate",
+            "orchestrating",
+            "verification needed",
+            "verified",
+            "changes requested",
+            "changes done"
+          ]
+
+permissions:
+  issues: write
+
+jobs:
+  wake-snoozed-issues:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake issues past their snooze
+        uses: $/wake-snoozed-issues
+        with:
+          snooze-labels: ${{ inputs.snooze-labels }}
+          remove-on-wake: ${{ inputs.remove-on-wake }}

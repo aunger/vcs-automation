@@ -1,6 +1,6 @@
 # vcs-automation
 
-Composite GitHub Actions for repository upkeep: pull request and issue hygiene, dependency audits and CI test running.
+Composite GitHub Actions and reusable workflows for repository upkeep: pull request and issue hygiene, dependency audits and CI test running.
 Each action is a directory with its `action.yml`, its script and its tests.
 
 Consumers call an action by path and a full commit SHA:
@@ -32,15 +32,40 @@ uses: aunger/vcs-automation/<action>@<40-character-sha>
 Each action's `action.yml` documents its inputs, and the permissions and triggers its caller needs.
 `install-pinned-requirements` and `dependency-audit` also have a `README.md`: the first says how to write an idempotent installer for places other than CI, and the second documents the ignore file.
 
+## Reusable workflows
+
+A reusable workflow is a whole workflow but for its triggers: the job, its steps and its label tables.
+A repository that calls one keeps only a short file saying when it runs, and shares the rest.
+
+| Workflow | What it runs | Triggers the caller gives it | Inputs, all optional |
+| --- | --- | --- | --- |
+| `reusable-snooze-issues.yml` | `snooze-issues` | `issues` `[labeled]` | `snooze-labels` |
+| `reusable-wake-snoozed-issues.yml` | `wake-snoozed-issues` | `schedule`, daily | `snooze-labels`, `remove-on-wake` |
+
+Both callers grant `issues: write`.
+This repository's own [`snooze-issues.yml`](.github/workflows/snooze-issues.yml) and [`wake-snoozed-issues.yml`](.github/workflows/wake-snoozed-issues.yml) are callers in full.
+Another repository's differ only in `uses:`, which names this repository and a full commit SHA:
+
+```yaml
+uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issues.yml@<40-character-sha>
+```
+
+- The defaults are the snooze ladder and the orchestrate protocol's labels.
+  A caller that overrides `snooze-labels` passes the same table to both workflows, and either way lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
+- A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.
+- Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
+  `./<action>` there would be the caller's own checkout.
+
 ## Layout
 
 - `<action>/action.yml`, the script it runs, and that script's tests.
+- `.github/workflows/reusable-*.yml` are the reusable workflows, which GitHub requires to be in that directory; the others there are this repository's own.
 - `shared/` holds the modules more than one script imports: `github_api.py`, `github_headers.py`, `https_only.py`, `session_bylines.py`, `path_globs.py`, and for the label actions `label_common.py` and `workflow_inputs.py`.
   An action reaches them by relative path, which works because a `uses:` fetches this whole repository at the pinned commit.
 - `requirements.in` and `requirements.txt` are the Python dependencies of the scripts, as a hash-pinned lock.
   `dependency-audit/requirements-audit.in` and `.txt` are the lock for `pip-audit` alone.
 - `tests/test_action_files.py` checks every `action.yml` for the mistakes the actions' own tests cannot see.
-- `tests/test_workflows.py` checks this repository's own workflows: that every action runs in one, that each local `uses:` has a checkout holding what it needs, and that the copies of each shared label table agree.
+- `tests/test_workflows.py` checks this repository's own workflows: that every action runs in one, that each `./` step has a checkout holding what it needs, that each reusable workflow is called correctly, and that the copies of each shared label table agree.
 - `.claude/` and `AGENTS.md` set up Claude Code sessions: the plugins they install from aunger/dot-and-tilde, with its install script fetched at the commit they pin, and the orchestrate plugin's settings.
   `tests/test_session_start.sh`, `tests/test_plugin_marketplace.sh` and `tests/test_orchestrate_config.py` test them.
 - `tests/claude-code/` pins the Claude Code CLI that CI installs for `tests/test_plugin_marketplace.sh`'s `claude plugin validate`.
@@ -101,7 +126,8 @@ A case that needs the `claude` CLI or GitHub skips without it, except in CI.
 
 ## This repository's own workflows
 
-Every action runs on this repository too, called by local path (`uses: ./<action>`) from a checkout of it, so each is exercised the way a consumer calls it:
+Every action runs on this repository too, so each is exercised the way a consumer calls it.
+Most are called by local path (`uses: ./<action>`) from a checkout of it; the snooze pair is called through the reusable workflows:
 
 | Workflow | Actions | Runs on |
 | --- | --- | --- |
@@ -118,8 +144,9 @@ Every action runs on this repository too, called by local path (`uses: ./<action
 | `branch-cleanup-report.yml` | `branch-cleanup-report`, in a report job and an approved delete job | Mondays, or by hand |
 
 `test.yml`'s jobs hold only `contents: read`, so they check out what the event names, which on a pull request is its merge ref: a change to one of its four actions runs on the pull request that makes it.
+The snooze pair's workflows run the actions at their own commit: the default branch's, except on a manual run of `wake-snoozed-issues.yml` from another branch.
 Every other workflow that runs one of these actions checks out the default branch by name, so the action it runs is the reviewed copy.
-A change to one of those actions is therefore run by its workflow only once it is merged; its own tests are what exercise it before then.
+A change to one of those last actions is therefore run by its workflow only once it is merged; its own tests are what exercise it before then.
 That is no protection against a change to the workflow itself: on the `pull_request`, `pull_request_review`, and `pull_request_review_comment` events, GitHub reads the workflow from the pull request's merge ref, so a pull request from a branch in this repository can change what a job holding write access runs.
 
 `administrative-merge-holds.yml` is wired as "The merge gate and orchestrate's labels" above describes, since this repository uses that protocol: its job is `Administrative merge holds (not failure)`.
