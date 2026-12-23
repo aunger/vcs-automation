@@ -1,0 +1,67 @@
+name: Reconcile issue labels (reusable)
+
+# The whole of a repository's reconcile-issue-labels workflow except its
+# trigger: applies propagate-issue-labels' rule to every open pull request, for
+# one linked to an issue from the Development sidebar that then saw none of the
+# events that workflow runs on. The caller runs on `workflow_dispatch` and
+# grants `issues: write` and `pull-requests: write`; README.md's "Reusable
+# workflows" section says how to call it.
+#
+# On demand only, since a schedule would poll every open pull request
+# indefinitely for a narrow gap.
+#
+# The three defaults are reusable-propagate-issue-labels.yml's, whose comments
+# say what they hold; a caller passes both workflows the same overrides.
+#
+# `$/` is this repository at the commit the caller pinned, whichever repository
+# calls, so there is no checkout and no second pin to bump.
+
+on:
+  workflow_call:
+    inputs:
+      excluded-labels:
+        description: JSON array of labels never copied. An override replaces the whole list.
+        type: string
+        required: false
+        default: |
+          [
+            "orchestrate",
+            "orchestrating",
+            "verification needed",
+            "verified",
+            "changes requested",
+            "changes done"
+          ]
+      exclusive-sets:
+        description: JSON array of arrays of mutually exclusive labels.
+        type: string
+        required: false
+        default: |
+          [
+            ["orchestrate", "orchestrating"],
+            ["verification needed", "verified"],
+            ["changes requested", "changes done"],
+            ["p1", "p2", "p3", "p4"],
+            ["snooze 3 days", "snooze 7 days", "snooze 14 days", "snooze 30 days", "snooze 90 days", "snooze 180 days"]
+          ]
+      exclusive-prefixes:
+        description: JSON array of mutually exclusive label prefixes.
+        type: string
+        required: false
+        default: |
+          ["model-author-", "model-reviewer-", "effort-author-", "effort-reviewer-"]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  reconcile-issue-labels:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reconcile issue labels across open pull requests
+        uses: $/reconcile-issue-labels
+        with:
+          excluded-labels: ${{ inputs.excluded-labels }}
+          exclusive-sets: ${{ inputs.exclusive-sets }}
+          exclusive-prefixes: ${{ inputs.exclusive-prefixes }}

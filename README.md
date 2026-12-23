@@ -41,8 +41,12 @@ A repository that calls one keeps only a short file saying when it runs, and sha
 | --- | --- | --- | --- |
 | `reusable-snooze-issues.yml` | `snooze-issues` | `issues` `[labeled]` | `snooze-labels` |
 | `reusable-wake-snoozed-issues.yml` | `wake-snoozed-issues` | `schedule`, daily | `snooze-labels`, `remove-on-wake` |
+| `reusable-archive-stale-test-failures.yml` | `archive-stale-test-failures` | `schedule`, daily | `stale-days` |
+| `reusable-strip-session-bylines.yml` | `strip-session-bylines` | those `strip-session-bylines/action.yml` lists | `number` |
+| `reusable-propagate-issue-labels.yml` | `propagate-issue-labels` | `pull_request` `[opened, edited, reopened]` | `excluded-labels`, `exclusive-sets`, `exclusive-prefixes` |
+| `reusable-reconcile-issue-labels.yml` | `reconcile-issue-labels` | `workflow_dispatch` | the same three |
 
-Both callers grant `issues: write`.
+Every caller grants `issues: write`, and the last three also `pull-requests: write`.
 This repository's own [`snooze-issues.yml`](.github/workflows/snooze-issues.yml) and [`wake-snoozed-issues.yml`](.github/workflows/wake-snoozed-issues.yml) are callers in full.
 Another repository's differ only in `uses:`, which names this repository and a full commit SHA:
 
@@ -50,8 +54,10 @@ Another repository's differ only in `uses:`, which names this repository and a f
 uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issues.yml@<40-character-sha>
 ```
 
-- The defaults are the snooze ladder and the orchestrate protocol's labels.
-  A caller that overrides `snooze-labels` passes the same table to both workflows, and either way lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
+- The default label tables are the snooze ladder, the orchestrate protocol's labels, sets and prefixes, and the `p1` to `p4` set.
+  An override replaces a whole table, so it repeats the defaults it keeps.
+  A caller that overrides `snooze-labels` passes the same table to both snooze workflows, and either way lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
+  Likewise, one that overrides a table of the propagating workflow passes it to the reconciling one too.
 - A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.
 - Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
   `./<action>` there would be the caller's own checkout.
@@ -129,7 +135,7 @@ A case that needs the `claude` CLI or GitHub skips without it, except in CI.
 ## This repository's own workflows
 
 Every action runs on this repository too, so each is exercised the way a consumer calls it.
-Most are called by local path (`uses: ./<action>`) from a checkout of it; the snooze pair is called through the reusable workflows:
+Most are called by local path (`uses: ./<action>`) from a checkout of it; `snooze-issues`, `wake-snoozed-issues`, `archive-stale-test-failures` and `reconcile-issue-labels` are called through the reusable workflows:
 
 | Workflow | Actions | Runs on |
 | --- | --- | --- |
@@ -146,7 +152,7 @@ Most are called by local path (`uses: ./<action>`) from a checkout of it; the sn
 | `branch-cleanup-report.yml` | `branch-cleanup-report`, in a report job and an approved delete job | Mondays, or by hand |
 
 `test.yml`'s jobs hold only `contents: read`, so they check out what the event names, which on a pull request is its merge ref: a change to one of its four actions runs on the pull request that makes it.
-The snooze pair's workflows run the actions at their own commit: the default branch's, except on a manual run of `wake-snoozed-issues.yml` from another branch.
+The workflows that call a reusable one run it and its action at their own commit: the default branch's, except on a manual run from another branch.
 Every other workflow that runs one of these actions checks out the default branch by name, so the action it runs is the reviewed copy.
 A change to one of those last actions is therefore run by its workflow only once it is merged; its own tests are what exercise it before then.
 That is no protection against a change to the workflow itself: on the `pull_request`, `pull_request_review`, and `pull_request_review_comment` events, GitHub reads the workflow from the pull request's merge ref, so a pull request from a branch in this repository can change what a job holding write access runs.

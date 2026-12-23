@@ -15,8 +15,9 @@ otherwise show only as a failed or misbehaving run on GitHub:
   checkout holds the action's directory and every sibling directory that it,
   its scripts, or those siblings reach by `..` (`shared/`, for instance);
 - a reusable workflow calls actions by `$/` alone, since `./` there is the
-  caller's checkout; one workflow here calls it, passes only inputs it declares,
-  and grants every permission it asks for, without which GitHub refuses the run;
+  caller's checkout; one workflow here calls it (but for those in NOT_CALLED_YET),
+  passes only inputs it declares, and grants every permission it asks for, without
+  which GitHub refuses the run;
 - `$/` steps appear only in reusable workflows, and no workflow a pull request
   triggers calls one of those by local path: `$/` is the running commit, which
   there is the pull request's own, so its unreviewed code would run. The first
@@ -74,6 +75,11 @@ WAKE = "wake-snoozed-issues"
 PROPAGATE = "propagate-issue-labels"
 RECONCILE = "reconcile-issue-labels"
 LABEL_ACTIONS = (TITLE, FILES, ENFORCE, GATE, SNOOZE, WAKE, PROPAGATE, RECONCILE)
+
+# Reusable workflows no workflow here calls yet. Pull requests trigger their
+# callers here, which are to call them as `aunger/vcs-automation/...@main`, and
+# that finds nothing until they are on main.
+NOT_CALLED_YET = {"reusable-propagate-issue-labels.yml", "reusable-strip-session-bylines.yml"}
 
 # Inputs of the label actions that are not tables.
 NOT_TABLES = {"github-token", "removed-labels"}
@@ -261,10 +267,10 @@ def sparse_directories(checkout: dict) -> set[str] | None:
 
 
 def label_steps() -> dict[str, Step]:
-    """Return {label action: its one step}; fail unless each has exactly one."""
+    """Return {label action: its one step that runs here}; fail unless each has exactly one."""
     by_action: dict[str, list[Step]] = {action: [] for action in LABEL_ACTIONS}
     for step in local_steps():
-        if step.action in by_action:
+        if step.action in by_action and step.workflow not in NOT_CALLED_YET:
             by_action[step.action].append(step)
     problems = [
         f"{action} is called by {len(steps)} steps "
@@ -374,7 +380,26 @@ class ReusableWorkflowsTest(unittest.TestCase):
 
     def test_each_is_called_by_one_workflow_here(self):
         self.assertTrue(self.reusable, "found no workflow_call workflows")
-        self.assertEqual(sorted(self.reusable), sorted(call.called for call in self.calls))
+        called = [call.called for call in self.calls]
+        self.assertEqual(sorted(self.reusable), sorted([*called, *NOT_CALLED_YET]))
+
+    def test_propagation_and_reconciliation_have_the_same_defaults(self):
+        propagate = self.reusable["reusable-propagate-issue-labels.yml"]
+        reconcile = self.reusable["reusable-reconcile-issue-labels.yml"]
+        self.assertEqual(
+            {key: spec["default"] for key, spec in propagate.items()},
+            {key: spec["default"] for key, spec in reconcile.items()},
+        )
+
+    def test_the_default_tables_parse_and_hold_the_protocol_labels(self):
+        for name in ("reusable-propagate-issue-labels.yml", "reusable-reconcile-issue-labels.yml"):
+            with self.subTest(workflow=name):
+                table = {
+                    key: PARSERS[key](spec["default"]) for key, spec in self.reusable[name].items()
+                }
+                self.assertEqual(PROTOCOL_LABELS, table["excluded-labels"])
+                self.assertLessEqual(PROTOCOL_SETS, table["exclusive-sets"])
+                self.assertLessEqual(PROTOCOL_PREFIXES, table["exclusive-prefixes"])
 
     def test_each_calls_actions_by_self_reference_only(self):
         for step in local_steps():

@@ -1,0 +1,62 @@
+name: Strip session bylines (reusable)
+
+# The whole of a repository's strip-session-bylines workflow except its
+# triggers: removes Claude session-URL bylines from each issue, pull request,
+# comment and review as it is written or edited, or, given a `number`, from that
+# whole issue or pull request. strip-session-bylines/action.yml lists the
+# caller's events. The caller grants `issues: write` and `pull-requests: write`;
+# README.md's "Reusable workflows" section says how to call it.
+#
+# A caller with a `workflow_dispatch` input named `number` passes it on as
+# `number: ${{ github.event.inputs.number }}`, which is a string on a manual run
+# and empty on every other event.
+#
+# `$/` is this repository at the commit the caller pinned, whichever repository
+# calls, so there is no checkout and no second pin to bump.
+
+on:
+  workflow_call:
+    inputs:
+      number:
+        description: Issue or pull request number to clean whole, or empty to clean what the event names.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  strip:
+    # Skip the runner entirely for text with no byline. A review is judged by
+    # its own body only, so a body-less approval does not fall through to the
+    # PR description. A manual run always goes ahead. The action's own edits
+    # need no check here: writes made with GITHUB_TOKEN start no workflow runs.
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || github.event_name == 'pull_request_review'
+      && contains(github.event.review.body, 'claude.ai/code')
+      || github.event_name != 'pull_request_review'
+      && contains(github.event.comment.body || github.event.pull_request.body
+      || github.event.issue.body, 'claude.ai/code')
+    # One job at a time per event type and item, so the creation and edit runs of
+    # one comment do not overlap. GitHub keeps at most one pending job per group:
+    # a newer event cancels the pending one (it shows as a cancelled run). A
+    # manual run has a group of its own, so it can overlap event runs on the same
+    # issue or pull request. Both are harmless because the script, in both modes,
+    # re-fetches each body just before writing it (see _strip_item in the script
+    # for what that does not cover). The group is on the job, so it cannot clash
+    # with one the caller sets on its workflow under the same name.
+    concurrency:
+      group: >-
+        strip-session-bylines-job-${{ github.event_name }}-${{ inputs.number
+        || github.event.comment.id || github.event.review.id
+        || github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Strip session-URL bylines
+        uses: $/strip-session-bylines
+        with:
+          number: ${{ inputs.number }}
