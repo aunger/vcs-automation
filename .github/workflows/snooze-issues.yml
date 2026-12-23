@@ -2,7 +2,7 @@ name: Snooze issues
 
 # When a snooze label is added to an open issue, closes it as not planned, so it
 # stops reading as open work until wake-snoozed-issues.yml reopens it.
-# reusable-snooze-issues.yml has the job and the snooze ladder, which is also
+# reusable-snooze-issue-sleep.yml has the job and the snooze ladder, which is also
 # one of administrative-merge-holds.yml's exclusive sets;
 # tests/test_workflows.py checks that.
 #
@@ -18,4 +18,4 @@ permissions:
 
 jobs:
   snooze-issues:
-    uses: $/.github/workflows/reusable-snooze-issues.yml
+    uses: $/.github/workflows/reusable-snooze-issue-sleep.yml

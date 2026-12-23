@@ -37,27 +37,28 @@ Each action's `action.yml` documents its inputs, and the permissions and trigger
 A reusable workflow is a whole workflow but for its triggers: the job, its steps and its label tables.
 A repository that calls one keeps only a short file saying when it runs, and shares the rest.
 
-| Workflow | What it runs | Triggers the caller gives it | Inputs, all optional |
+| Workflow | Action it runs | Triggers the caller gives it | Inputs, all optional |
 | --- | --- | --- | --- |
-| `reusable-snooze-issues.yml` | `snooze-issues` | `issues` `[labeled]` | `snooze-labels` |
-| `reusable-wake-snoozed-issues.yml` | `wake-snoozed-issues` | `schedule`, daily | `snooze-labels`, `remove-on-wake` |
-| `reusable-archive-stale-test-failures.yml` | `archive-stale-test-failures` | `schedule`, daily | `stale-days` |
-| `reusable-strip-session-bylines.yml` | `strip-session-bylines` | those `strip-session-bylines/action.yml` lists | `number` |
-| `reusable-propagate-issue-labels.yml` | `propagate-issue-labels` | `pull_request` `[opened, edited, reopened]` | `excluded-labels`, `exclusive-sets`, `exclusive-prefixes` |
-| `reusable-reconcile-issue-labels.yml` | `reconcile-issue-labels` | `workflow_dispatch` | the same three |
+| `reusable-label-issue-propagation.yml` | [`propagate-issue-labels`](propagate-issue-labels/action.yml) | `pull_request` `[opened, edited, reopened]` | `excluded-labels`, `exclusive-sets`, `exclusive-prefixes` |
+| `reusable-label-issue-reconciliation.yml` | [`reconcile-issue-labels`](reconcile-issue-labels/action.yml) | `workflow_dispatch` | the same three |
+| `reusable-session-byline-strip.yml` | [`strip-session-bylines`](strip-session-bylines/action.yml) | those its `action.yml` lists | `number` |
+| `reusable-snooze-issue-sleep.yml` | [`snooze-issues`](snooze-issues/action.yml) | `issues` `[labeled]` | `snooze-labels` |
+| `reusable-snooze-issue-wake.yml` | [`wake-snoozed-issues`](wake-snoozed-issues/action.yml) | `schedule`, daily | `snooze-labels`, `remove-on-wake` |
+| `reusable-test-failure-archive.yml` | [`archive-stale-test-failures`](archive-stale-test-failures/action.yml) | `schedule`, daily | `stale-days` |
 
-Every caller grants `issues: write`, and the last three also `pull-requests: write`.
+Their names run from general to specific, so that related ones sort together.
+Every caller grants `issues: write`, and those of the `label` and `session` workflows also `pull-requests: write`.
 This repository's own [`snooze-issues.yml`](.github/workflows/snooze-issues.yml) and [`wake-snoozed-issues.yml`](.github/workflows/wake-snoozed-issues.yml) are callers in full.
 Another repository's differ only in `uses:`, which names this repository and a full commit SHA:
 
 ```yaml
-uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issues.yml@<40-character-sha>
+uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issue-sleep.yml@<40-character-sha>
 ```
 
-- The default label tables are the snooze ladder, the orchestrate protocol's labels, sets and prefixes, and the `p1` to `p4` set.
-  An override replaces a whole table, so it repeats the defaults it keeps.
-  A caller that overrides `snooze-labels` passes the same table to both snooze workflows, and either way lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
-  Likewise, one that overrides a table of the propagating workflow passes it to the reconciling one too.
+- The default label tables cover the snooze, priority and orchestrate labels; each workflow's file has its own.
+  An override replaces a whole table, so it must repeat the defaults it keeps.
+  A caller that overrides `snooze-labels` passes the same table to both snooze workflows, and one that overrides a table of the propagating workflow passes it to the reconciling one too.
+  Every caller of the snooze workflows, with the default snooze labels or its own, also lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
 - A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.
 - Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
   `./<action>` there would be the caller's own checkout.

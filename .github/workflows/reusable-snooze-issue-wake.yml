@@ -6,7 +6,7 @@ name: Wake snoozed issues (reusable)
 # grants `issues: write`; README.md's "Reusable workflows" section gives a
 # caller in full.
 #
-# The default `snooze-labels` is reusable-snooze-issues.yml's, whose comments
+# The default `snooze-labels` is reusable-snooze-issue-sleep.yml's, whose comments
 # say what depends on it. The default `remove-on-wake` is the orchestrate
 # protocol's six labels, so a woken issue does not resume mid-cycle; a label the
 # repository does not use is never found on an issue, so the default is harmless

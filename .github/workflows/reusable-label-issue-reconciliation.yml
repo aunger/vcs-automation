@@ -10,7 +10,7 @@ name: Reconcile issue labels (reusable)
 # On demand only, since a schedule would poll every open pull request
 # indefinitely for a narrow gap.
 #
-# The three defaults are reusable-propagate-issue-labels.yml's, whose comments
+# The three defaults are reusable-label-issue-propagation.yml's, whose comments
 # say what they hold; a caller passes both workflows the same overrides.
 #
 # `$/` is this repository at the commit the caller pinned, whichever repository

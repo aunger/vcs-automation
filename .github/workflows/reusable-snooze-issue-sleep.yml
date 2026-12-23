@@ -6,7 +6,7 @@ name: Snooze issues (reusable)
 # workflows" section gives a caller in full.
 #
 # The default `snooze-labels` is the snooze ladder, each label mapped to its
-# days. reusable-wake-snoozed-issues.yml has the same default, so a caller that
+# days. reusable-snooze-issue-wake.yml has the same default, so a caller that
 # overrides one overrides both. The ladder must also be one of the caller's
 # exclusive sets, so an issue carries at most one rung. A caller cannot see a
 # change to the default in its own files, so a release that makes one says so.

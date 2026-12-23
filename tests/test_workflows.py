@@ -79,7 +79,7 @@ LABEL_ACTIONS = (TITLE, FILES, ENFORCE, GATE, SNOOZE, WAKE, PROPAGATE, RECONCILE
 # Reusable workflows no workflow here calls yet. Pull requests trigger their
 # callers here, which are to call them as `aunger/vcs-automation/...@main`, and
 # that finds nothing until they are on main.
-NOT_CALLED_YET = {"reusable-propagate-issue-labels.yml", "reusable-strip-session-bylines.yml"}
+NOT_CALLED_YET = {"reusable-label-issue-propagation.yml", "reusable-session-byline-strip.yml"}
 
 # Inputs of the label actions that are not tables.
 NOT_TABLES = {"github-token", "removed-labels"}
@@ -384,15 +384,15 @@ class ReusableWorkflowsTest(unittest.TestCase):
         self.assertEqual(sorted(self.reusable), sorted([*called, *NOT_CALLED_YET]))
 
     def test_propagation_and_reconciliation_have_the_same_defaults(self):
-        propagate = self.reusable["reusable-propagate-issue-labels.yml"]
-        reconcile = self.reusable["reusable-reconcile-issue-labels.yml"]
+        propagate = self.reusable["reusable-label-issue-propagation.yml"]
+        reconcile = self.reusable["reusable-label-issue-reconciliation.yml"]
         self.assertEqual(
             {key: spec["default"] for key, spec in propagate.items()},
             {key: spec["default"] for key, spec in reconcile.items()},
         )
 
     def test_the_default_tables_parse_and_hold_the_protocol_labels(self):
-        for name in ("reusable-propagate-issue-labels.yml", "reusable-reconcile-issue-labels.yml"):
+        for name in ("reusable-label-issue-propagation.yml", "reusable-label-issue-reconciliation.yml"):
             with self.subTest(workflow=name):
                 table = {
                     key: PARSERS[key](spec["default"]) for key, spec in self.reusable[name].items()

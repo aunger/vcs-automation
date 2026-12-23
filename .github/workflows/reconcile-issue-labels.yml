@@ -5,7 +5,7 @@ name: Reconcile issue labels
 # none of the events propagate-issue-labels.yml runs on. Run it from the Actions
 # tab; a run started from another branch runs that branch's workflows and action.
 #
-# reusable-reconcile-issue-labels.yml has the job and the default tables.
+# reusable-label-issue-reconciliation.yml has the job and the default tables.
 # `excluded-labels` adds "agents", which label-by-files.yml decides from the
 # changed files, to the default six. tests/test_workflows.py fails when these
 # tables differ from propagate-issue-labels.yml's.
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   reconcile-issue-labels:
-    uses: $/.github/workflows/reusable-reconcile-issue-labels.yml
+    uses: $/.github/workflows/reusable-label-issue-reconciliation.yml
     with:
       excluded-labels: |
         [

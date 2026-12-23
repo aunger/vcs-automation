@@ -16,7 +16,7 @@ name: Propagate issue labels (reusable)
 # an issue and its pull request carry separately. A caller whose label-by-files
 # rules decide a label with `any-file` overrides the list with the six and that
 # label. `exclusive-sets` and `exclusive-prefixes` are to match the caller's
-# enforce-mutually-exclusive-labels step. reusable-reconcile-issue-labels.yml
+# enforce-mutually-exclusive-labels step. reusable-label-issue-reconciliation.yml
 # has the same three defaults, so a caller that overrides one here overrides it
 # there.
 #

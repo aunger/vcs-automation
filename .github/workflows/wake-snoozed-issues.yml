@@ -5,7 +5,7 @@ name: Wake snoozed issues
 # run out. The label decides, not the issue's state: a closed issue is reopened
 # whatever its close reason, and one reopened by hand is stripped and commented
 # on all the same. Remove the snooze label from an issue that should not wake.
-# reusable-wake-snoozed-issues.yml has the job and both label tables.
+# reusable-snooze-issue-wake.yml has the job and both label tables.
 #
 # A manual run started from another branch runs that branch's workflows and
 # action, which is how to try a change to them before it is merged.
@@ -20,4 +20,4 @@ permissions:
 
 jobs:
   wake-snoozed-issues:
-    uses: $/.github/workflows/reusable-wake-snoozed-issues.yml
+    uses: $/.github/workflows/reusable-snooze-issue-wake.yml

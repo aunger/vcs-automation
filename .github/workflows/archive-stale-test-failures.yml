@@ -1,7 +1,7 @@
 name: Archive stale test failures
 
 # Daily: swaps `test-failure` for `test-failure-archive` on issues with no recent
-# activity. reusable-archive-stale-test-failures.yml has the job and the number
+# activity. reusable-test-failure-archive.yml has the job and the number
 # of days. Nothing here files `test-failure` issues yet, so a run usually finds
 # none; it runs so that the action is exercised all the same.
 #
@@ -19,4 +19,4 @@ permissions:
 
 jobs:
   archive-stale-test-failures:
-    uses: $/.github/workflows/reusable-archive-stale-test-failures.yml
+    uses: $/.github/workflows/reusable-test-failure-archive.yml
