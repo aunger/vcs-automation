@@ -55,6 +55,8 @@ uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issues.yml@<40-cha
 - A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.
 - Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
   `./<action>` there would be the caller's own checkout.
+- In this repository, only reusable workflows use `$/<action>`, and no workflow a pull request triggers calls one by local path: `$/` would then be the pull request's own commit, so its unreviewed code would run.
+  `tests/test_workflows.py` checks both.
 
 ## Layout
 

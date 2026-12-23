@@ -17,6 +17,9 @@ otherwise show only as a failed or misbehaving run on GitHub:
 - a reusable workflow calls actions by `$/` alone, since `./` there is the
   caller's checkout; one workflow here calls it, passes only inputs it declares,
   and grants every permission it asks for, without which GitHub refuses the run;
+- `$/` steps appear only in reusable workflows, and no workflow a pull request
+  triggers calls one of those by local path: `$/` is the running commit, which
+  there is the pull request's own, so its unreviewed code would run;
 - each step that calls an action passes only inputs it declares, and every input the
   action requires, since GitHub only warns about an unknown input and a
   misspelled optional table would then read as its default;
@@ -52,6 +55,14 @@ import label_common as lc  # noqa: E402
 
 LOCAL_USES = re.compile(r"(?P<root>[.$])/(?P<action>[A-Za-z0-9_.-]+)/?")
 LOCAL_CALL = re.compile(r"[.$]/\.github/workflows/(?P<workflow>[A-Za-z0-9_.-]+)")
+# The events on which GitHub runs a pull request's own copy of the workflow, and
+# pull_request_target, which must not slip past the check that uses this.
+PULL_REQUEST_TRIGGERS = {
+    "pull_request",
+    "pull_request_target",
+    "pull_request_review",
+    "pull_request_review_comment",
+}
 INPUT_EXPRESSION = re.compile(r"\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}")
 CHECKOUT = re.compile(r"actions/checkout@\S+")
 # A sibling directory reached from an action.yml step, or from a script's
@@ -375,6 +386,20 @@ class ReusableWorkflowsTest(unittest.TestCase):
             if step.workflow in self.reusable:
                 with self.subTest(workflow=step.workflow, action=step.action):
                     self.assertTrue(step.self_reference, "`./` is the caller's checkout")
+
+    def test_only_reusable_workflows_call_actions_by_self_reference(self):
+        for step in local_steps():
+            if step.self_reference:
+                with self.subTest(workflow=step.workflow, action=step.action):
+                    self.assertIn(step.workflow, self.reusable)
+
+    def test_no_pull_request_workflow_calls_one_by_local_path(self):
+        for call in self.calls:
+            with self.subTest(workflow=call.workflow, called=call.called):
+                on = triggers(load_workflow(WORKFLOWS / call.workflow))
+                self.assertFalse(
+                    PULL_REQUEST_TRIGGERS & set(on), "it would run the pull request's own code"
+                )
 
     def test_each_input_is_optional_or_required_with_no_default(self):
         for name, inputs in self.reusable.items():
