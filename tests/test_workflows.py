@@ -19,7 +19,8 @@ otherwise show only as a failed or misbehaving run on GitHub:
   and grants every permission it asks for, without which GitHub refuses the run;
 - `$/` steps appear only in reusable workflows, and no workflow a pull request
   triggers calls one of those by local path: `$/` is the running commit, which
-  there is the pull request's own, so its unreviewed code would run;
+  there is the pull request's own, so its unreviewed code would run. The first
+  half is stricter than that reason needs, as its test's docstring says;
 - each step that calls an action passes only inputs it declares, and every input the
   action requires, since GitHub only warns about an unknown input and a
   misspelled optional table would then read as its default;
@@ -388,12 +389,25 @@ class ReusableWorkflowsTest(unittest.TestCase):
                     self.assertTrue(step.self_reference, "`./` is the caller's checkout")
 
     def test_only_reusable_workflows_call_actions_by_self_reference(self):
+        """Stricter than it has to be, to keep the rule simple.
+
+        `$/` would also be safe in an ordinary workflow that no pull request
+        triggers, such as a scheduled one or one on `issues`, where the running
+        commit is the default branch's (or, on a manual run, the chosen
+        branch's). To use it there, narrow this to the workflows with one of
+        PULL_REQUEST_TRIGGERS.
+        """
         for step in local_steps():
             if step.self_reference:
                 with self.subTest(workflow=step.workflow, action=step.action):
                     self.assertIn(step.workflow, self.reusable)
 
     def test_no_pull_request_workflow_calls_one_by_local_path(self):
+        """The called workflow's `$/` steps would run the pull request's own code.
+
+        A caller in another repository has no such problem: there `$/` is this
+        repository at the commit the caller pinned.
+        """
         for call in self.calls:
             with self.subTest(workflow=call.workflow, called=call.called):
                 on = triggers(load_workflow(WORKFLOWS / call.workflow))
