@@ -2,8 +2,11 @@
 """Checks on this repository's own workflows, which call its actions by local path.
 
 Each workflow in `.github/workflows` that runs an action here calls it as
-`uses: ./<action>`, from a checkout of this repository. What is checked is what
-would otherwise show only as a failed or misbehaving run on GitHub:
+`uses: ./<action>`, from a checkout of this repository, or, in a reusable
+workflow, as `uses: $/<action>`, which needs none. A reusable workflow's step is
+read with the inputs this repository's own caller gives it: what the caller
+passes, or the reusable workflow's defaults. What is checked is what would
+otherwise show only as a failed or misbehaving run on GitHub:
 
 - every action runs here: a workflow step calls it, or a called action's
   `action.yml` runs its files (as three actions run
@@ -11,7 +14,14 @@ would otherwise show only as a failed or misbehaving run on GitHub:
 - each `./<action>` step comes after a checkout in its job, and a sparse
   checkout holds the action's directory and every sibling directory that it,
   its scripts, or those siblings reach by `..` (`shared/`, for instance);
-- each such step passes only inputs the action declares, and every input the
+- a reusable workflow calls actions by `$/` alone, since `./` there is the
+  caller's checkout; one workflow here calls it, passes only inputs it declares,
+  and grants every permission it asks for, without which GitHub refuses the run;
+- `$/` steps appear only in reusable workflows, and no workflow a pull request
+  triggers calls one of those by local path: `$/` is the running commit, which
+  there is the pull request's own, so its unreviewed code would run. The first
+  half is stricter than that reason needs, as its test's docstring says;
+- each step that calls an action passes only inputs it declares, and every input the
   action requires, since GitHub only warns about an unknown input and a
   misspelled optional table would then read as its default;
 - each label action is called by exactly one step, and its tables parse with
@@ -26,6 +36,7 @@ would otherwise show only as a failed or misbehaving run on GitHub:
 """
 
 import dataclasses
+import functools
 import re
 import sys
 import unittest
@@ -43,7 +54,17 @@ import label_by_files as lbf  # noqa: E402
 import label_by_title as lbt  # noqa: E402
 import label_common as lc  # noqa: E402
 
-LOCAL_USES = re.compile(r"\./(?P<action>[A-Za-z0-9_.-]+)/?")
+LOCAL_USES = re.compile(r"(?P<root>[.$])/(?P<action>[A-Za-z0-9_.-]+)/?")
+LOCAL_CALL = re.compile(r"[.$]/\.github/workflows/(?P<workflow>[A-Za-z0-9_.-]+)")
+# The events on which GitHub runs a pull request's own copy of the workflow, and
+# pull_request_target, which must not slip past the check that uses this.
+PULL_REQUEST_TRIGGERS = {
+    "pull_request",
+    "pull_request_target",
+    "pull_request_review",
+    "pull_request_review_comment",
+}
+INPUT_EXPRESSION = re.compile(r"\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}")
 CHECKOUT = re.compile(r"actions/checkout@\S+")
 # A sibling directory reached from an action.yml step, or from a script's
 # `os.path.join(..., "..", "<dir>")`.
@@ -82,7 +103,7 @@ GATE_PULL_REQUEST_TYPES = {"opened", "reopened", "synchronize", "labeled", "unla
 
 @dataclasses.dataclass(frozen=True)
 class Step:
-    """One workflow step that calls an action of this repository by local path."""
+    """One workflow step that calls an action of this repository by `./` or `$/`."""
 
     workflow: str
     job: str
@@ -93,6 +114,20 @@ class Step:
     # The `with:` of the last actions/checkout step before this one in its
     # job, or None when there is none.
     checkout: dict | None
+    # True for `$/`, which resolves to the workflow's own repository and commit
+    # without a checkout.
+    self_reference: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class Call:
+    """One job here that calls a reusable workflow of this repository."""
+
+    workflow: str
+    job: str
+    called: str
+    inputs: dict[str, str]
+    permissions: dict[str, str]
 
 
 def action_names() -> list[str]:
@@ -107,6 +142,7 @@ def action_manifest(action: str) -> dict:
     return yaml.safe_load((ROOT / action / "action.yml").read_text(encoding="utf-8"))
 
 
+@functools.cache  # Read many times over; no test changes what it returns.
 def load_workflow(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
@@ -121,9 +157,51 @@ def triggers(workflow: dict) -> dict:
     return on or {}
 
 
+def as_inputs(mapping: dict | None) -> dict[str, str]:
+    """Return a `with:` block's values as the strings the runner passes."""
+    return {
+        str(key): "" if value is None else str(value) for key, value in (mapping or {}).items()
+    }
+
+
+def reusable_workflows() -> dict[str, dict]:
+    """Return {file name: its `workflow_call` inputs} for each reusable workflow."""
+    found = {}
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        on = triggers(load_workflow(path))
+        if "workflow_call" in on:
+            found[path.name] = (on["workflow_call"] or {}).get("inputs") or {}
+    return found
+
+
+def local_calls() -> list[Call]:
+    found = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        workflow = load_workflow(path)
+        for job_id, job in (workflow.get("jobs") or {}).items():
+            match = LOCAL_CALL.fullmatch(str((job or {}).get("uses", "")).strip())
+            if match:
+                permissions = job.get("permissions", workflow.get("permissions")) or {}
+                found.append(
+                    Call(path.name, job_id, match["workflow"], as_inputs(job.get("with")), permissions)
+                )
+    return found
+
+
+def values_passed_to(name: str) -> dict[str, str]:
+    """Return the inputs reusable workflow *name* runs with here: its caller's, or its defaults."""
+    declared = reusable_workflows().get(name, {})
+    values = as_inputs({key: spec.get("default") for key, spec in declared.items()})
+    for call in local_calls():
+        if call.called == name:
+            values.update(call.inputs)
+    return values
+
+
 def local_steps() -> list[Step]:
     found = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
+        values = values_passed_to(path.name)
         for job_id, job in (load_workflow(path).get("jobs") or {}).items():
             checkout = None
             for index, step in enumerate((job or {}).get("steps") or []):
@@ -134,13 +212,21 @@ def local_steps() -> list[Step]:
                 match = LOCAL_USES.fullmatch(uses)
                 if not match:
                     continue
-                inputs = {
-                    str(key): "" if value is None else str(value)
-                    for key, value in (step.get("with") or {}).items()
-                }
+                inputs = as_inputs(step.get("with"))
+                for key, value in inputs.items():
+                    expression = INPUT_EXPRESSION.fullmatch(value.strip())
+                    if expression and expression[1] in values:
+                        inputs[key] = values[expression[1]]
                 found.append(
                     Step(
-                        path.name, job_id, index, match["action"], step.get("id"), inputs, checkout
+                        path.name,
+                        job_id,
+                        index,
+                        match["action"],
+                        step.get("id"),
+                        inputs,
+                        checkout,
+                        match["root"] == "$",
                     )
                 )
     return found
@@ -248,7 +334,7 @@ class LocalStepsTest(unittest.TestCase):
         self.steps = local_steps()
 
     def test_there_are_local_steps_to_check(self):
-        self.assertTrue(self.steps, "found no `uses: ./<action>` steps")
+        self.assertTrue(self.steps, "found no `uses: ./<action>` or `uses: $/<action>` steps")
 
     def test_every_action_runs_here(self):
         called = {step.action for step in self.steps}
@@ -265,6 +351,8 @@ class LocalStepsTest(unittest.TestCase):
 
     def test_each_local_step_follows_a_checkout_that_holds_it(self):
         for step in self.steps:
+            if step.self_reference:
+                continue
             with self.subTest(workflow=step.workflow, job=step.job, action=step.action):
                 self.assertIsNotNone(step.checkout, "no actions/checkout step before it in its job")
                 sparse = sparse_directories(step.checkout)
@@ -283,6 +371,83 @@ class LocalStepsTest(unittest.TestCase):
                     if spec.get("required") and "default" not in spec
                 }
                 self.assertLessEqual(required, set(step.inputs))
+
+
+class ReusableWorkflowsTest(unittest.TestCase):
+    def setUp(self):
+        self.reusable = reusable_workflows()
+        self.calls = local_calls()
+
+    def test_each_is_called_by_one_workflow_here(self):
+        self.assertTrue(self.reusable, "found no workflow_call workflows")
+        self.assertEqual(sorted(self.reusable), sorted(call.called for call in self.calls))
+
+    def test_each_calls_actions_by_self_reference_only(self):
+        for step in local_steps():
+            if step.workflow in self.reusable:
+                with self.subTest(workflow=step.workflow, action=step.action):
+                    self.assertTrue(step.self_reference, "`./` is the caller's checkout")
+
+    def test_only_reusable_workflows_call_actions_by_self_reference(self):
+        """Stricter than it has to be, to keep the rule simple.
+
+        `$/` would also be safe in an ordinary workflow that no pull request
+        triggers, such as a scheduled one or one on `issues`, where the running
+        commit is the default branch's (or, on a manual run, the chosen
+        branch's). To use it there, narrow this to the workflows with one of
+        PULL_REQUEST_TRIGGERS.
+        """
+        for step in local_steps():
+            if step.self_reference:
+                with self.subTest(workflow=step.workflow, action=step.action):
+                    self.assertIn(step.workflow, self.reusable)
+
+    def test_no_pull_request_workflow_calls_one_by_local_path(self):
+        """The called workflow's `$/` steps would run the pull request's own code.
+
+        A caller in another repository has no such problem: there `$/` is this
+        repository at the commit the caller pinned.
+        """
+        for call in self.calls:
+            with self.subTest(workflow=call.workflow, called=call.called):
+                on = triggers(load_workflow(WORKFLOWS / call.workflow))
+                self.assertFalse(
+                    PULL_REQUEST_TRIGGERS & set(on), "it would run the pull request's own code"
+                )
+
+    def test_each_input_is_optional_or_required_with_no_default(self):
+        for name, inputs in self.reusable.items():
+            for key, spec in inputs.items():
+                with self.subTest(workflow=name, input=key):
+                    self.assertTrue(spec.get("description"))
+                    self.assertNotEqual(bool(spec.get("required")), "default" in spec)
+
+    def test_each_call_passes_only_declared_inputs_and_every_required_one(self):
+        for call in self.calls:
+            with self.subTest(workflow=call.workflow, called=call.called):
+                declared = self.reusable[call.called]
+                self.assertLessEqual(set(call.inputs), set(declared))
+                required = {key for key, spec in declared.items() if spec.get("required")}
+                self.assertLessEqual(required, set(call.inputs))
+
+    def test_each_call_grants_the_permissions_the_called_workflow_asks_for(self):
+        levels = {"none": 0, "read": 1, "write": 2}
+        for call in self.calls:
+            called = load_workflow(WORKFLOWS / call.called)
+            self.assertTrue(called.get("permissions"), f"{call.called} declares no permissions")
+            asked = [called["permissions"]]
+            asked += [job["permissions"] for job in called["jobs"].values() if "permissions" in job]
+            for permissions in asked:
+                for scope, level in permissions.items():
+                    with self.subTest(workflow=call.workflow, called=call.called, scope=scope):
+                        granted = call.permissions.get(scope, "none")
+                        self.assertGreaterEqual(levels[granted], levels[level])
+
+    def test_each_is_listed_in_the_readme(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for name in self.reusable:
+            with self.subTest(workflow=name):
+                self.assertIn(f"`{name}`", readme)
 
 
 class DirectoriesNeededTest(unittest.TestCase):
