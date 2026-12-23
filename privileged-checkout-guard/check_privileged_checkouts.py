@@ -44,7 +44,8 @@ split a boundary and this one a speed bump.
 The rule enforced here
 ----------------------
 
-    A job that a `pull_request` (or `pull_request_target`) event can trigger,
+    A job that a `pull_request`, `pull_request_target`, `pull_request_review`
+    or `pull_request_review_comment` event can trigger,
     and whose effective permissions grant any write scope other than
     `security-events`, must pin the `ref:` of every `actions/checkout` step to
     a ref the pull request does not control.
@@ -57,6 +58,11 @@ Its own `permissions:` are the most it can hold, since a called workflow can
 lower what its caller grants but not raise it, so the caller need not be read.
 One that only schedules or issue events call is held to the rule too; naming the
 default branch in its checkout's `ref:` satisfies it.
+
+The review events count because GitHub runs them as it does `pull_request`: the
+workflow file and the `actions/checkout` default are both the merge ref's.
+`issue_comment` does not, since it runs on the default branch even for a comment
+on a pull request.
 
 The accepted refs are the pull request's base commit and the repository's
 default branch by name. They differ when a pull request targets another
@@ -118,7 +124,14 @@ import yaml
 # Event types that let a pull request's own head branch supply the code a job
 # runs. `pull_request_target` is included so that introducing it does not
 # silently escape this rule; it is more dangerous than `pull_request`, not less.
-PULL_REQUEST_TRIGGERS = frozenset({"pull_request", "pull_request_target"})
+PULL_REQUEST_TRIGGERS = frozenset(
+    {
+        "pull_request",
+        "pull_request_target",
+        "pull_request_review",
+        "pull_request_review_comment",
+    }
+)
 
 # The event of a reusable workflow, which runs on its caller's event and so may
 # be running for a pull request. See the module docstring.
