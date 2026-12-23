@@ -77,6 +77,20 @@ jobs:
         target = self.UNPINNED.replace("  pull_request:", "  pull_request_target:")
         self.assertEqual(1, len(self._violations(target)))
 
+    def test_review_events_are_covered(self):
+        for event in ("pull_request_review", "pull_request_review_comment"):
+            with self.subTest(event=event):
+                text = self.UNPINNED.replace("pull_request:", event + ":")
+                self.assertEqual(1, len(self._violations(text)))
+                pinned = self._with_ref("${{ github.event.repository.default_branch }}")
+                pinned = pinned.replace("  pull_request:", f"  {event}:")
+                self.assertEqual([], self._violations(pinned))
+
+    def test_issue_comment_is_ignored(self):
+        self.assertEqual(
+            [], self._violations(self.UNPINNED.replace("pull_request:", "issue_comment:"))
+        )
+
     def test_reusable_workflow_is_covered(self):
         reusable = self.UNPINNED.replace("pull_request:", "workflow_call:")
         self.assertEqual(1, len(self._violations(reusable)))

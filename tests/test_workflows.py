@@ -50,20 +50,14 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 sys.path.insert(0, str(ROOT / "shared"))
 sys.path.insert(0, str(ROOT / "label-by-title"))
 sys.path.insert(0, str(ROOT / "label-by-files"))
+sys.path.insert(0, str(ROOT / "privileged-checkout-guard"))
 import label_by_files as lbf  # noqa: E402
 import label_by_title as lbt  # noqa: E402
 import label_common as lc  # noqa: E402
+from check_privileged_checkouts import PULL_REQUEST_TRIGGERS  # noqa: E402
 
 LOCAL_USES = re.compile(r"(?P<root>[.$])/(?P<action>[A-Za-z0-9_.-]+)/?")
 LOCAL_CALL = re.compile(r"[.$]/\.github/workflows/(?P<workflow>[A-Za-z0-9_.-]+)")
-# The events on which GitHub runs a pull request's own copy of the workflow, and
-# pull_request_target, which must not slip past the check that uses this.
-PULL_REQUEST_TRIGGERS = {
-    "pull_request",
-    "pull_request_target",
-    "pull_request_review",
-    "pull_request_review_comment",
-}
 INPUT_EXPRESSION = re.compile(r"\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}")
 CHECKOUT = re.compile(r"actions/checkout@\S+")
 # A sibling directory reached from an action.yml step, or from a script's
