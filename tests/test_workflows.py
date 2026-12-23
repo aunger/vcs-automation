@@ -15,13 +15,13 @@ otherwise show only as a failed or misbehaving run on GitHub:
   checkout holds the action's directory and every sibling directory that it,
   its scripts, or those siblings reach by `..` (`shared/`, for instance);
 - a reusable workflow calls actions by `$/` alone, since `./` there is the
-  caller's checkout; one workflow here calls it (but for those in NOT_CALLED_YET
-  and DEPRECATED),
+  caller's checkout; one workflow here calls it (but for those in DEPRECATED),
   passes only inputs it declares, and grants every permission it asks for, without
   which GitHub refuses the run;
 - `$/` steps appear only in reusable workflows, and no workflow a pull request
   triggers calls one of those by local path: `$/` is the running commit, which
-  there is the pull request's own, so its unreviewed code would run. The first
+  there is the pull request's own, so its unreviewed code would run. Such a
+  workflow names this repository at `@main` instead. The first
   half is stricter than that reason needs, as its test's docstring says;
 - each step that calls an action passes only inputs it declares, and every input the
   action requires, since GitHub only warns about an unknown input and a
@@ -59,7 +59,13 @@ import label_common as lc  # noqa: E402
 from check_privileged_checkouts import PULL_REQUEST_TRIGGERS  # noqa: E402
 
 LOCAL_USES = re.compile(r"(?P<root>[.$])/(?P<action>[A-Za-z0-9_.-]+)/?")
-LOCAL_CALL = re.compile(r"[.$]/\.github/workflows/(?P<workflow>[A-Za-z0-9_.-]+)")
+# A call by path, or by this repository's name at its default branch. A call by
+# name at any other ref is not matched, so the workflow it names has no caller here
+# and test_each_is_called_by_one_workflow_here fails.
+LOCAL_CALL = re.compile(
+    r"(?:(?P<path>[.$]/)|aunger/vcs-automation/)"
+    r"\.github/workflows/(?P<workflow>[A-Za-z0-9_.-]+)(?(path)|@main)"
+)
 INPUT_EXPRESSION = re.compile(r"\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}")
 CHECKOUT = re.compile(r"actions/checkout@\S+")
 # A sibling directory reached from an action.yml step, or from a script's
@@ -76,11 +82,6 @@ WAKE = "wake-snoozed-issues"
 PROPAGATE = "propagate-issue-labels"
 RECONCILE = "reconcile-issue-labels"
 LABEL_ACTIONS = (TITLE, FILES, ENFORCE, GATE, SNOOZE, WAKE, PROPAGATE, RECONCILE)
-
-# Reusable workflows no workflow here calls yet. Pull requests trigger their
-# callers here, which are to call them as `aunger/vcs-automation/...@main`, and
-# that finds nothing until they are on main.
-NOT_CALLED_YET = {"reusable-label-propagate.yml", "reusable-session-byline-strip.yml"}
 
 # Reusable workflows under a name an earlier release gave them, each passing its
 # inputs on to the one that replaced it, for the job it had. No workflow here
@@ -137,6 +138,9 @@ class Call:
     called: str
     inputs: dict[str, str]
     permissions: dict[str, str]
+    # True for `$/` or `./`, which is the running commit's copy, and False for this
+    # repository's name at `@main`.
+    by_path: bool
 
 
 def action_names() -> list[str]:
@@ -195,7 +199,14 @@ def local_calls() -> list[Call]:
             if match:
                 permissions = job.get("permissions", workflow.get("permissions")) or {}
                 found.append(
-                    Call(path.name, job_id, match["workflow"], as_inputs(job.get("with")), permissions)
+                    Call(
+                        path.name,
+                        job_id,
+                        match["workflow"],
+                        as_inputs(job.get("with")),
+                        permissions,
+                        match["path"] is not None,
+                    )
                 )
     return found
 
@@ -279,10 +290,10 @@ def sparse_directories(checkout: dict) -> set[str] | None:
 
 
 def label_steps() -> dict[str, Step]:
-    """Return {label action: its one step that runs here}; fail unless each has exactly one."""
+    """Return {label action: its one step}; fail unless each has exactly one."""
     by_action: dict[str, list[Step]] = {action: [] for action in LABEL_ACTIONS}
     for step in local_steps():
-        if step.action in by_action and step.workflow not in NOT_CALLED_YET:
+        if step.action in by_action:
             by_action[step.action].append(step)
     problems = [
         f"{action} is called by {len(steps)} steps "
@@ -393,7 +404,7 @@ class ReusableWorkflowsTest(unittest.TestCase):
     def test_each_is_called_by_one_workflow_here(self):
         self.assertTrue(self.reusable, "found no workflow_call workflows")
         called = [call.called for call in self.calls]
-        self.assertEqual(sorted(self.reusable), sorted([*called, *NOT_CALLED_YET, *DEPRECATED]))
+        self.assertEqual(sorted(self.reusable), sorted([*called, *DEPRECATED]))
 
     def test_each_deprecated_one_only_passes_its_inputs_on(self):
         """Its defaults are copies, since it passes every input whether or not it was given."""
@@ -465,9 +476,12 @@ class ReusableWorkflowsTest(unittest.TestCase):
         """The called workflow's `$/` steps would run the pull request's own code.
 
         A caller in another repository has no such problem: there `$/` is this
-        repository at the commit the caller pinned.
+        repository at the commit the caller pinned. Nor does one here that names
+        this repository at `@main`, where `$/` is the default branch.
         """
         for call in self.calls:
+            if not call.by_path:
+                continue
             with self.subTest(workflow=call.workflow, called=call.called):
                 on = triggers(load_workflow(WORKFLOWS / call.workflow))
                 self.assertFalse(

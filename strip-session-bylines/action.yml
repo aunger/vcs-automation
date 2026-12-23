@@ -31,9 +31,8 @@ description: >-
 # With a number, the event is ignored, and a bad number or a failed read or
 # write fails the step; without one, the step fails only on workflow_dispatch.
 #
-# This repository's .github/workflows/strip-session-bylines.yml is a worked
-# example that runs a local copy with a default-branch checkout and a per-item
-# concurrency group.
+# This repository's .github/workflows/reusable-session-byline-strip.yml is a
+# whole job around it, with a per-item concurrency group, for a workflow to call.
 #
 # The action runs its own copy of the script, pinned by the commit the caller's
 # `uses:` names, and the caller needs no checkout. On the pull_request,
