@@ -77,6 +77,24 @@ jobs:
         target = self.UNPINNED.replace("  pull_request:", "  pull_request_target:")
         self.assertEqual(1, len(self._violations(target)))
 
+    def test_reusable_workflow_is_covered(self):
+        reusable = self.UNPINNED.replace("pull_request:", "workflow_call:")
+        self.assertEqual(1, len(self._violations(reusable)))
+        shorthand = self.UNPINNED.replace("on:\n  pull_request:", "on: workflow_call")
+        self.assertEqual(1, len(self._violations(shorthand)))
+
+    def test_reusable_workflow_is_judged_by_the_same_rule(self):
+        def reusable(text):
+            return text.replace("pull_request:", "workflow_call:")
+
+        pinned = reusable(self._with_ref("${{ github.event.repository.default_branch }}"))
+        self.assertEqual([], self._violations(pinned))
+        read_only = reusable(self._with_permissions("permissions:\n  contents: read"))
+        self.assertEqual([], self._violations(read_only))
+        # Its caller's permissions reach it when it declares none.
+        undeclared = reusable(self._with_permissions(""))
+        self.assertEqual(1, len(self._violations(undeclared)))
+
     def test_non_pull_request_workflow_is_ignored(self):
         scheduled = self.UNPINNED.replace("  pull_request:", "  schedule:\n    - cron: '0 0 * * *'")
         self.assertEqual([], self._violations(scheduled))
@@ -187,6 +205,21 @@ class MainTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("bad.yml", out)
         self.assertNotIn("ok.yml", out)
+
+    def test_a_reusable_workflow_a_pull_request_workflow_calls_is_named(self):
+        (self.dir / "caller.yml").write_text(
+            "on: pull_request\n"
+            "permissions:\n  issues: write\n"
+            "jobs:\n  call:\n    uses: $/.github/workflows/reusable.yml\n",
+            encoding="utf-8",
+        )
+        (self.dir / "reusable.yml").write_text(
+            ViolationDetectionTest.UNPINNED.replace("pull_request", "workflow_call"), encoding="utf-8"
+        )
+        code, out, _ = self.run_main()
+        self.assertEqual(1, code)
+        self.assertIn("reusable.yml", out)
+        self.assertNotIn("caller.yml", out)
 
     def test_yaml_extension_is_read_too(self):
         (self.dir / "bad.yaml").write_text(ViolationDetectionTest.UNPINNED, encoding="utf-8")

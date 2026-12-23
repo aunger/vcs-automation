@@ -49,6 +49,15 @@ The rule enforced here
     `security-events`, must pin the `ref:` of every `actions/checkout` step to
     a ref the pull request does not control.
 
+A job in a reusable workflow (`on: workflow_call`) is judged as if a pull
+request could trigger it, whatever calls it here.
+It runs on its caller's event, and a caller may be in another repository, where
+this check cannot see it.
+Its own `permissions:` are the most it can hold, since a called workflow can
+lower what its caller grants but not raise it, so the caller need not be read.
+One that only schedules or issue events call is held to the rule too; naming the
+default branch in its checkout's `ref:` satisfies it.
+
 The accepted refs are the pull request's base commit and the repository's
 default branch by name. They differ when a pull request targets another
 branch, or when the default branch has moved since the pull request's last
@@ -73,8 +82,8 @@ check instead of passing it in silence.
 A job that declares no permissions at all, at either the workflow or the job
 level, is treated as privileged.
 Its token then carries whatever the repository's default workflow permissions
-happen to be, which this check cannot read and which can include write scopes,
-so an explicit declaration is required before the job is judged.
+happen to be, or in a reusable workflow whatever its caller grants, which this
+check cannot read and which can include write scopes, so an explicit declaration is required before the job is judged.
 
 The accepted refs are listed exactly, in ACCEPTED_REFS, rather than matched by
 a pattern.
@@ -95,6 +104,9 @@ downloaded from an untrusted run, and nothing here would notice.
 Given the section above, that is a limit worth stating rather than a hole worth
 plugging: the workflow file is pull-request-controlled anyway, so this check
 raises the cost of a quiet regression rather than making one impossible.
+
+Nor is a reusable workflow in another repository, which a job here may call with
+write permissions: its file is not in the directory this check reads.
 """
 
 import argparse
@@ -107,6 +119,10 @@ import yaml
 # runs. `pull_request_target` is included so that introducing it does not
 # silently escape this rule; it is more dangerous than `pull_request`, not less.
 PULL_REQUEST_TRIGGERS = frozenset({"pull_request", "pull_request_target"})
+
+# The event of a reusable workflow, which runs on its caller's event and so may
+# be running for a pull request. See the module docstring.
+REUSABLE_TRIGGER = "workflow_call"
 
 # The only write scope a pull-request-triggerable job may hold while checking
 # out pull request code. Every other write scope makes the job privileged for
@@ -187,7 +203,7 @@ def checkout_refs(job: dict) -> list:
 
 def violations(workflow: dict) -> list[str]:
     """Return a message for each privileged job checking out unpinned code."""
-    if not triggers(workflow) & PULL_REQUEST_TRIGGERS:
+    if not triggers(workflow) & (PULL_REQUEST_TRIGGERS | {REUSABLE_TRIGGER}):
         return []
 
     found: list[str] = []

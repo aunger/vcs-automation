@@ -1,7 +1,7 @@
 name: Privileged checkout guard
 description: >-
-  Fail when a workflow job that a pull request can trigger, and that holds write
-  permissions, checks out pull request code.
+  Fail when a workflow job that a pull request can trigger, or that is in a
+  reusable workflow, holds write permissions and checks out pull request code.
 
 inputs:
   workflows-dir:
