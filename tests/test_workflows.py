@@ -15,7 +15,8 @@ otherwise show only as a failed or misbehaving run on GitHub:
   checkout holds the action's directory and every sibling directory that it,
   its scripts, or those siblings reach by `..` (`shared/`, for instance);
 - a reusable workflow calls actions by `$/` alone, since `./` there is the
-  caller's checkout; one workflow here calls it (but for those in NOT_CALLED_YET),
+  caller's checkout; one workflow here calls it (but for those in NOT_CALLED_YET
+  and DEPRECATED),
   passes only inputs it declares, and grants every permission it asks for, without
   which GitHub refuses the run;
 - `$/` steps appear only in reusable workflows, and no workflow a pull request
@@ -80,6 +81,14 @@ LABEL_ACTIONS = (TITLE, FILES, ENFORCE, GATE, SNOOZE, WAKE, PROPAGATE, RECONCILE
 # callers here, which are to call them as `aunger/vcs-automation/...@main`, and
 # that finds nothing until they are on main.
 NOT_CALLED_YET = {"reusable-label-propagate.yml", "reusable-session-byline-strip.yml"}
+
+# Reusable workflows under a name an earlier release gave them, each passing its
+# inputs on to the one that replaced it. No workflow here calls them, and they are
+# not counted as callers of that one.
+DEPRECATED = {
+    "reusable-snooze-issues.yml": "reusable-snooze-issue.yml",
+    "reusable-wake-snoozed-issues.yml": "reusable-snooze-issue.yml",
+}
 
 # Inputs of the label actions that are not tables.
 NOT_TABLES = {"github-token", "removed-labels"}
@@ -175,8 +184,11 @@ def reusable_workflows() -> dict[str, dict]:
 
 
 def local_calls() -> list[Call]:
+    """Return the calls of reusable workflows here, but for those DEPRECATED ones make."""
     found = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
+        if path.name in DEPRECATED:
+            continue
         workflow = load_workflow(path)
         for job_id, job in (workflow.get("jobs") or {}).items():
             match = LOCAL_CALL.fullmatch(str((job or {}).get("uses", "")).strip())
@@ -381,7 +393,26 @@ class ReusableWorkflowsTest(unittest.TestCase):
     def test_each_is_called_by_one_workflow_here(self):
         self.assertTrue(self.reusable, "found no workflow_call workflows")
         called = [call.called for call in self.calls]
-        self.assertEqual(sorted(self.reusable), sorted([*called, *NOT_CALLED_YET]))
+        self.assertEqual(sorted(self.reusable), sorted([*called, *NOT_CALLED_YET, *DEPRECATED]))
+
+    def test_each_deprecated_one_only_passes_its_inputs_on(self):
+        """Its defaults are copies, since it passes every input whether or not it was given."""
+        for name, current in DEPRECATED.items():
+            with self.subTest(workflow=name):
+                inputs = self.reusable[name]
+                self.assertTrue(inputs)
+                for key, spec in inputs.items():
+                    self.assertEqual(self.reusable[current][key], spec)
+                workflow, replacement = (load_workflow(WORKFLOWS / f) for f in (name, current))
+                self.assertEqual(replacement["permissions"], workflow["permissions"])
+                (job,) = workflow["jobs"].values()
+                self.assertEqual(
+                    {
+                        "uses": f"$/.github/workflows/{current}",
+                        "with": {key: f"${{{{ inputs.{key} }}}}" for key in inputs},
+                    },
+                    job,
+                )
 
     def test_the_propagation_default_tables_parse_and_hold_the_protocol_labels(self):
         inputs = self.reusable["reusable-label-propagate.yml"]

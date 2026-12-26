@@ -1,0 +1,48 @@
+name: Wake snoozed issues (reusable, old name)
+
+# Deprecated: call reusable-snooze-issue.yml, which has both snooze jobs, instead.
+# v1.5.0 released this name, and a Dependabot bump moves a caller's pin but not
+# the name, so without this file a bumped caller would stop working. This one
+# passes its inputs on, and the caller's event picks the job, as it does there.
+#
+# To be removed in a later release, once no caller uses it.
+
+on:
+  workflow_call:
+    inputs:
+      snooze-labels:
+        description: JSON object mapping each snooze label to its length in days.
+        type: string
+        required: false
+        default: |
+          {
+            "snooze 3 days": 3,
+            "snooze 7 days": 7,
+            "snooze 14 days": 14,
+            "snooze 30 days": 30,
+            "snooze 90 days": 90,
+            "snooze 180 days": 180
+          }
+      remove-on-wake:
+        description: JSON array of further labels removed from a woken issue.
+        type: string
+        required: false
+        default: |
+          [
+            "orchestrate",
+            "orchestrating",
+            "verification needed",
+            "verified",
+            "changes requested",
+            "changes done"
+          ]
+
+permissions:
+  issues: write
+
+jobs:
+  snooze-issue:
+    uses: $/.github/workflows/reusable-snooze-issue.yml
+    with:
+      snooze-labels: ${{ inputs.snooze-labels }}
+      remove-on-wake: ${{ inputs.remove-on-wake }}

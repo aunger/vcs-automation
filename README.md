@@ -60,6 +60,8 @@ uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issue.yml@<40-char
 - The default label tables cover the snooze, priority and orchestrate labels; each workflow's file has its own.
   An override replaces a whole table, so it must repeat the defaults it keeps.
   Every caller of `reusable-snooze-issue.yml`, with the default snooze labels or its own, also lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
+- `reusable-snooze-issues.yml` and `reusable-wake-snoozed-issues.yml`, the names v1.5.0 released, still work but are deprecated: each passes its inputs on to `reusable-snooze-issue.yml`.
+  A caller of the two moves to one file with both triggers, like `snooze-issues.yml` here, before a later release removes them.
 - A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.
   The workflow's name is not part of it, so the caller's job says what the called one acts on: `label`, `session-byline`, `snooze-issue` or `test-failure`, as in `snooze-issue / wake`.
 - Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
