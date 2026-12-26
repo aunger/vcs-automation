@@ -1,14 +1,15 @@
 name: Strip session bylines
 
-# Runs this repository's own strip-session-bylines action over each issue, pull
-# request, comment and review as it is written or edited.
+# Removes Claude session-URL bylines from each issue, pull request, comment and
+# review as it is written or edited. reusable-session-byline-strip.yml has the
+# job.
 #
-# The checkout takes the default branch by name, so the script is the reviewed
-# one, not one a pull request branch or a stale base commit supplies.
-# privileged-checkout-guard accepts this ref. It is no boundary on the pull
-# request and review events: GitHub reads this file from the pull request's
-# merge ref, so a branch in this repository can change what runs: see the
-# docstring of strip-session-bylines/strip_session_bylines.py.
+# `@main` is the reviewed copy, and the reusable workflow's action comes from the
+# same commit. A path (`$/` or `./`) would be the pull request's own copy, which
+# tests/test_workflows.py refuses here. It is no boundary on the pull request and
+# review events: GitHub reads this file from the pull request's merge ref, so a
+# branch in this repository can change what runs: see the docstring of
+# strip-session-bylines/strip_session_bylines.py.
 #
 # PR descriptions use pull_request, not pull_request_target, which GitHub
 # blocks in public repositories unless an Actions policy allows it. So on a
@@ -45,50 +46,12 @@ on:
         type: number
 
 permissions:
-  contents: read
   issues: write
   pull-requests: write
 
-# One run at a time per event type and item, so the creation and edit runs of
-# one comment do not overlap. GitHub keeps at most one pending run per group: a
-# newer event cancels the pending one (it shows as a cancelled run). A manual
-# run has a group of its own, so it can overlap event runs on the same issue or
-# pull request. Both are harmless because the script, in both modes,
-# re-fetches each body just before writing it (see _strip_item in the script
-# for what that does not cover).
-concurrency:
-  group: >-
-    strip-session-bylines-${{ github.event_name }}-${{ inputs.number
-    || github.event.comment.id || github.event.review.id
-    || github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
-  strip:
-    # Skip the runner entirely for text with no byline. A review is judged by
-    # its own body only, so a body-less approval does not fall through to the
-    # PR description. A manual run always goes ahead. The action's own edits
-    # need no check here: writes made with GITHUB_TOKEN start no workflow runs.
-    if: >-
-      github.event_name == 'workflow_dispatch'
-      || github.event_name == 'pull_request_review'
-      && contains(github.event.review.body, 'claude.ai/code')
-      || github.event_name != 'pull_request_review'
-      && contains(github.event.comment.body || github.event.pull_request.body
-      || github.event.issue.body, 'claude.ai/code')
-    runs-on: ubuntu-latest
-    steps:
-      # Pinned by SHA because this job holds write scopes. Dependabot's
-      # github-actions entry updates the pin and the version comment.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-          sparse-checkout: |
-            strip-session-bylines
-            shared
-
-      - name: Strip session-URL bylines
-        uses: ./strip-session-bylines
-        with:
-          number: ${{ inputs.number }}
+  session-byline:
+    uses: aunger/vcs-automation/.github/workflows/reusable-session-byline-strip.yml@main
+    with:
+      # Empty except on a workflow_dispatch run.
+      number: ${{ github.event.inputs.number }}
