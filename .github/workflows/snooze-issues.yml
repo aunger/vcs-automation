@@ -30,5 +30,5 @@ permissions:
   issues: write
 
 jobs:
-  snooze:
+  snooze-issue:
     uses: $/.github/workflows/reusable-snooze-issue.yml

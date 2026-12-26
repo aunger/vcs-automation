@@ -44,7 +44,7 @@ A repository that calls one keeps only a short file saying when it runs, and sha
 | `reusable-session-byline-strip.yml` | `strip` | [`strip-session-bylines`](strip-session-bylines/action.yml) | those its `action.yml` lists | `number` |
 | `reusable-snooze-issue.yml` | `sleep` | [`snooze-issues`](snooze-issues/action.yml) | `issues` `[labeled]` | `snooze-labels` |
 | | `wake` | [`wake-snoozed-issues`](wake-snoozed-issues/action.yml) | `schedule`, daily | `snooze-labels`, `remove-on-wake` |
-| `reusable-test-failure-archive.yml` | `archive-stale-test-failures` | [`archive-stale-test-failures`](archive-stale-test-failures/action.yml) | `schedule`, daily | `stale-days` |
+| `reusable-test-failure-archive.yml` | `archive` | [`archive-stale-test-failures`](archive-stale-test-failures/action.yml) | `schedule`, daily | `stale-days` |
 
 A workflow with two jobs picks one by the event, so its caller is one file with both jobs' triggers, and gives each table once.
 The other job shows as skipped.
@@ -61,6 +61,7 @@ uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issue.yml@<40-char
   An override replaces a whole table, so it must repeat the defaults it keeps.
   Every caller of `reusable-snooze-issue.yml`, with the default snooze labels or its own, also lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
 - A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.
+  The workflow's name is not part of it, so the caller's job says what the called one acts on: `label`, `session-byline`, `snooze-issue` or `test-failure`, as in `snooze-issue / wake`.
 - Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
   `./<action>` there would be the caller's own checkout.
 - In this repository, only reusable workflows use `$/<action>`, and no workflow a pull request triggers calls one by local path: `$/` would then be the pull request's own commit, so its unreviewed code would run.

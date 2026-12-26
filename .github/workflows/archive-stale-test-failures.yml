@@ -18,5 +18,5 @@ permissions:
   issues: write
 
 jobs:
-  archive-stale-test-failures:
+  test-failure:
     uses: $/.github/workflows/reusable-test-failure-archive.yml

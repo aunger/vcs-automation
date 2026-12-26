@@ -22,7 +22,7 @@ permissions:
   issues: write
 
 jobs:
-  archive-stale-test-failures:
+  archive:
     runs-on: ubuntu-latest
     steps:
       - name: Archive stale test-failure issues
