@@ -3,7 +3,8 @@ name: Wake snoozed issues (reusable, old name)
 # Deprecated: call reusable-snooze-issue.yml, which has both snooze jobs, instead.
 # v1.5.0 released this name, and a Dependabot bump moves a caller's pin but not
 # the name, so without this file a bumped caller would stop working. This one
-# passes its inputs on, and the caller's event picks the job, as it does there.
+# passes its inputs on, and runs only on the events for which that one picks `wake`,
+# so that a caller of both old names gets each job once.
 #
 # To be removed in a later release, once no caller uses it.
 
@@ -42,6 +43,7 @@ permissions:
 
 jobs:
   snooze-issue:
+    if: github.event_name != 'issues'
     uses: $/.github/workflows/reusable-snooze-issue.yml
     with:
       snooze-labels: ${{ inputs.snooze-labels }}

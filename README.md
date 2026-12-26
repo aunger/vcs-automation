@@ -60,6 +60,9 @@ uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issue.yml@<40-char
 - The default label tables cover the snooze, priority and orchestrate labels; each workflow's file has its own.
   An override replaces a whole table, so it must repeat the defaults it keeps.
   Every caller of `reusable-snooze-issue.yml`, with the default snooze labels or its own, also lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
+- In a public repository with no activity for 60 days, GitHub disables workflows that have a `schedule`.
+  Its documentation does not say whether a file's other triggers stop too, so in a caller of `reusable-snooze-issue.yml` a new snooze label may then do nothing until someone enables the workflow again.
+  A quiet repository can avoid that with two callers, one for `issues` and one for `schedule`; waking stops either way.
 - `reusable-snooze-issues.yml` and `reusable-wake-snoozed-issues.yml`, the names v1.5.0 released, still work but are deprecated: each passes its inputs on to `reusable-snooze-issue.yml`.
   A caller of the two moves to one file with both triggers, like `snooze-issues.yml` here, before a later release removes them.
 - A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.

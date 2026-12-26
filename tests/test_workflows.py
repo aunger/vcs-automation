@@ -83,11 +83,11 @@ LABEL_ACTIONS = (TITLE, FILES, ENFORCE, GATE, SNOOZE, WAKE, PROPAGATE, RECONCILE
 NOT_CALLED_YET = {"reusable-label-propagate.yml", "reusable-session-byline-strip.yml"}
 
 # Reusable workflows under a name an earlier release gave them, each passing its
-# inputs on to the one that replaced it. No workflow here calls them, and they are
-# not counted as callers of that one.
+# inputs on to the one that replaced it, for the job it had. No workflow here
+# calls them, and they are not counted as callers of that one.
 DEPRECATED = {
-    "reusable-snooze-issues.yml": "reusable-snooze-issue.yml",
-    "reusable-wake-snoozed-issues.yml": "reusable-snooze-issue.yml",
+    "reusable-snooze-issues.yml": ("reusable-snooze-issue.yml", "sleep"),
+    "reusable-wake-snoozed-issues.yml": ("reusable-snooze-issue.yml", "wake"),
 }
 
 # Inputs of the label actions that are not tables.
@@ -397,7 +397,7 @@ class ReusableWorkflowsTest(unittest.TestCase):
 
     def test_each_deprecated_one_only_passes_its_inputs_on(self):
         """Its defaults are copies, since it passes every input whether or not it was given."""
-        for name, current in DEPRECATED.items():
+        for name, (current, job_id) in DEPRECATED.items():
             with self.subTest(workflow=name):
                 inputs = self.reusable[name]
                 self.assertTrue(inputs)
@@ -408,6 +408,9 @@ class ReusableWorkflowsTest(unittest.TestCase):
                 (job,) = workflow["jobs"].values()
                 self.assertEqual(
                     {
+                        # Without the job's own condition, a caller of both old
+                        # names would run one job twice.
+                        "if": replacement["jobs"][job_id]["if"],
                         "uses": f"$/.github/workflows/{current}",
                         "with": {key: f"${{{{ inputs.{key} }}}}" for key in inputs},
                     },
