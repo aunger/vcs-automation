@@ -70,6 +70,7 @@ uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issue.yml@<40-char
 - Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
   `./<action>` there would be the caller's own checkout.
 - In this repository, only reusable workflows use `$/<action>`, and no workflow a pull request triggers calls one by local path: `$/` would then be the pull request's own commit, so its unreviewed code would run.
+  Such a workflow calls `aunger/vcs-automation/.github/workflows/<workflow>@main`, the reviewed copy, so a new reusable workflow has to be on `main` before one here can call it that way.
   `tests/test_workflows.py` checks both.
 
 ## Layout
@@ -143,7 +144,7 @@ A case that needs the `claude` CLI or GitHub skips without it, except in CI.
 ## This repository's own workflows
 
 Every action runs on this repository too, so each is exercised the way a consumer calls it.
-Most are called by local path (`uses: ./<action>`) from a checkout of it; `snooze-issues`, `wake-snoozed-issues` and `archive-stale-test-failures` are called through the reusable workflows:
+Most are called by local path (`uses: ./<action>`) from a checkout of it; those with a reusable workflow are called through it:
 
 | Workflow | Actions | Runs on |
 | --- | --- | --- |
@@ -152,20 +153,20 @@ Most are called by local path (`uses: ./<action>`) from a checkout of it; `snooz
 | `administrative-merge-holds.yml` | `enforce-mutually-exclusive-labels`, then `check-blocking-labels` | labels added to issues; pull request events |
 | `label-by-title.yml` | `label-by-title` | a new or retitled issue or pull request |
 | `label-by-files.yml` | `label-by-files` | a pull request opened or pushed to |
-| `propagate-issue-labels.yml` | `propagate-issue-labels` | a pull request opened, reopened or with its body edited |
-| `reconcile-issue-labels.yml` | `reconcile-issue-labels` | by hand |
+| `propagate-issue-labels.yml` | `propagate-issue-labels` or `reconcile-issue-labels` | a pull request opened, reopened or with its body edited; by hand, every open pull request |
 | `snooze-issues.yml` | `snooze-issues` or `wake-snoozed-issues` | a snooze label added to an issue; daily, or by hand, to wake |
 | `archive-stale-test-failures.yml` | `archive-stale-test-failures` | daily, or by hand |
 | `branch-cleanup-report.yml` | `branch-cleanup-report`, in a report job and an approved delete job | Mondays, or by hand |
 
 `test.yml`'s jobs hold only `contents: read`, so they check out what the event names, which on a pull request is its merge ref: a change to one of its four actions runs on the pull request that makes it.
-The workflows that call a reusable one run it and its action at their own commit: the default branch's, except on a manual run from another branch.
+`strip-session-bylines.yml` and `propagate-issue-labels.yml`, which pull requests trigger, call their reusable workflows at `@main`, so those and their actions are the default branch's.
+The other workflows that call a reusable one run it and its action at their own commit: the default branch's, except on a manual run from another branch.
 Every other workflow that runs one of these actions checks out the default branch by name, so the action it runs is the reviewed copy.
-A change to one of those last actions is therefore run by its workflow only once it is merged; its own tests are what exercise it before then.
+A change to one of the actions that runs from the default branch is therefore run by its workflow only once it is merged; its own tests are what exercise it before then.
 That is no protection against a change to the workflow itself: on the `pull_request`, `pull_request_review`, and `pull_request_review_comment` events, GitHub reads the workflow from the pull request's merge ref, so a pull request from a branch in this repository can change what a job holding write access runs.
 
 `administrative-merge-holds.yml` is wired as "The merge gate and orchestrate's labels" above describes, since this repository uses that protocol: its job is `Administrative merge holds (not failure)`.
-The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.yml`, `reconcile-issue-labels.yml`, `snooze-issues.yml`, `label-by-title.yml` and `label-by-files.yml` share the copies "Label actions" lists, and `tests/test_workflows.py` fails when they differ.
+The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.yml`, `snooze-issues.yml`, `label-by-title.yml` and `label-by-files.yml` share the copies "Label actions" lists, and `tests/test_workflows.py` fails when they differ.
 
 `branch-cleanup-report.yml`'s delete job runs in the `branch-deletion` environment, which needs required reviewers and should be limited to deployments from `main`; without reviewers the job starts unapproved and deletes nothing.
 

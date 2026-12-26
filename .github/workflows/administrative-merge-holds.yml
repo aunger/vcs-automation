@@ -24,8 +24,8 @@ name: Administrative merge holds
 # requested` and open the gate.
 # The last set is the snooze ladder of reusable-snooze-issue.yml, which
 # snooze-issues.yml calls, so an issue carries at most one rung.
-# propagate-issue-labels.yml and reconcile-issue-labels.yml take the same sets
-# and prefixes; tests/test_workflows.py fails when the copies differ.
+# propagate-issue-labels.yml takes the same sets and prefixes, by default from
+# reusable-label-propagate.yml; tests/test_workflows.py fails when they differ.
 #
 # A red job means a hold when step 2 is the red step, and a broken enforcement
 # run when step 1 is (step 2 is then skipped, and the merge stays held). On a

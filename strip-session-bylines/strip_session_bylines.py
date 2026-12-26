@@ -26,9 +26,9 @@ runs that pinned copy and checks nothing out. On the pull_request,
 pull_request_review and pull_request_review_comment events that is no
 boundary: the calling workflow comes from the pull request's merge ref, so a
 pull request can change what the job runs.
-This repository's own workflow checks out the default branch and runs the
-local copy. Its issue and issue-comment runs read their workflow file from the
-default branch, so the checkout is a boundary for them. Its PR-description,
+This repository's own workflow calls reusable-session-byline-strip.yml at
+`@main`, which runs the default branch's copy. Its issue and issue-comment runs read their workflow file from the
+default branch, so that is a boundary for them. Its PR-description,
 review and review-comment runs read the workflow from the merge ref, so a pull
 request from a branch in this repository can change what they run. A manual
 run uses the workflow on whichever branch it is started from, which takes
