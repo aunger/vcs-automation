@@ -9,7 +9,7 @@ name: Strip session bylines (reusable)
 #
 # A caller with a `workflow_dispatch` input named `number` passes it on as
 # `number: ${{ github.event.inputs.number }}`, which is a string on a manual run
-# and empty on every other event.
+# and empty on every other event. A manual run without a number fails.
 #
 # `$/` is this repository at the commit the caller pinned, whichever repository
 # calls, so there is no checkout and no second pin to bump.
@@ -31,10 +31,12 @@ jobs:
   strip:
     # Skip the runner entirely for text with no byline. A review is judged by
     # its own body only, so a body-less approval does not fall through to the
-    # PR description. A manual run always goes ahead. The action's own edits
+    # PR description. A `number` always goes ahead, whatever the event, and so does
+    # a manual run, which fails without one. The action's own edits
     # need no check here: writes made with GITHUB_TOKEN start no workflow runs.
     if: >-
-      github.event_name == 'workflow_dispatch'
+      inputs.number != ''
+      || github.event_name == 'workflow_dispatch'
       || github.event_name == 'pull_request_review'
       && contains(github.event.review.body, 'claude.ai/code')
       || github.event_name != 'pull_request_review'
