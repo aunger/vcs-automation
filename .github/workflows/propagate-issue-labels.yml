@@ -26,7 +26,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  label-propagate:
+  label:
     uses: aunger/vcs-automation/.github/workflows/reusable-label-propagate.yml@main
     with:
       excluded-labels: |
