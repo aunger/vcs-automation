@@ -1,0 +1,79 @@
+name: Snooze issues (reusable)
+
+# Closes an issue as not planned when a snooze label is added, and reopens it
+# once the label's days have passed. This is the whole of a repository's workflow
+# for that except its triggers, which choose the job:
+#
+#   - `sleep`, on `issues` `[labeled]`, for that issue;
+#   - `wake`, on any other event, for every issue whose snooze has run out. The
+#     caller gives it a daily `schedule`, and `workflow_dispatch` if it likes.
+#
+# The caller grants `issues: write`; README.md's "Reusable workflows" section
+# gives a caller in full.
+#
+# The default `snooze-labels` is the snooze ladder, each label mapped to its
+# days. The ladder must also be one of the caller's exclusive sets, so an issue
+# carries at most one rung. A caller cannot see a change to the default in its own
+# files, so a release that makes one says so. Renaming a rung strands every snooze
+# running under it, since the wake dates a snooze from the rung's `labeled`
+# events; read the docstring of wake-snoozed-issues/wake_snoozed_issues.py first.
+#
+# The default `remove-on-wake` is the orchestrate protocol's six labels, so a
+# woken issue does not resume mid-cycle; a label the repository does not use is
+# never found on an issue, so the default is harmless without orchestrate.
+#
+# `$/` is this repository at the commit the caller pinned, whichever repository
+# calls, so there is no checkout and no second pin to bump.
+
+on:
+  workflow_call:
+    inputs:
+      snooze-labels:
+        description: JSON object mapping each snooze label to its length in days.
+        type: string
+        required: false
+        default: |
+          {
+            "snooze 3 days": 3,
+            "snooze 7 days": 7,
+            "snooze 14 days": 14,
+            "snooze 30 days": 30,
+            "snooze 90 days": 90,
+            "snooze 180 days": 180
+          }
+      remove-on-wake:
+        description: JSON array of further labels removed from a woken issue.
+        type: string
+        required: false
+        default: |
+          [
+            "orchestrate",
+            "orchestrating",
+            "verification needed",
+            "verified",
+            "changes requested",
+            "changes done"
+          ]
+
+permissions:
+  issues: write
+
+jobs:
+  sleep:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Snooze the issue
+        uses: $/snooze-issues
+        with:
+          snooze-labels: ${{ inputs.snooze-labels }}
+
+  wake:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake issues past their snooze
+        uses: $/wake-snoozed-issues
+        with:
+          snooze-labels: ${{ inputs.snooze-labels }}
+          remove-on-wake: ${{ inputs.remove-on-wake }}

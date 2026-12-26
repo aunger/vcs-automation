@@ -48,7 +48,8 @@ comment and, for a pull request, every diff-line review comment and every
 review body.  Each list is read page by page, and only items whose body
 changes are written, each fetched again just before, as in event mode.
 This is for bylines written before the workflow existed or missed by it,
-from a workflow_dispatch run, whose payload names no item.
+usually from a workflow_dispatch run.  That event's payload names no item, so it
+is manual mode too, and fails, when STRIP_NUMBER is empty.
 
 Usage:
     python3 strip_session_bylines.py
@@ -65,7 +66,7 @@ Environment variables (the action sets GITHUB_TOKEN; the runner sets the rest):
 
 In event mode the exit code is always 0, so a missing/failed strip never breaks
 the caller.  Manual mode is run by a person, who needs to see a failure: it exits
-1 if the number is not a positive integer or any read or write fails.
+1 if the number is missing or not a positive integer, or any read or write fails.
 """
 
 import json
@@ -324,16 +325,20 @@ def main(argv: list[str] | None = None) -> int:
     event_path = os.environ.get("GITHUB_EVENT_PATH", "")
     number = os.environ.get("STRIP_NUMBER", "").strip()
 
+    # A workflow_dispatch payload names no item, so without a number it is a
+    # mistake in the caller, not an event to skip.
+    manual = bool(number) or event_name == "workflow_dispatch"
+
     # A manual run fails on a missing setting; an event run skips.
-    outcome = "failing" if number else "skipping"
+    outcome = "failing" if manual else "skipping"
     if not token:
         print(f"GITHUB_TOKEN not set--{outcome}.", file=sys.stderr)
-        return 1 if number else 0
+        return 1 if manual else 0
     if not repository:
         print(f"GITHUB_REPOSITORY not set--{outcome}.", file=sys.stderr)
-        return 1 if number else 0
+        return 1 if manual else 0
 
-    if number:
+    if manual:
         # isdecimal() alone would accept "0" and non-ASCII digits.
         if not (number.isascii() and number.isdecimal() and int(number) > 0):
             print(f"Error: STRIP_NUMBER {number!r} is not an issue or PR number.", file=sys.stderr)

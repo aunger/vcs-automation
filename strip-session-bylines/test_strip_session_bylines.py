@@ -937,6 +937,15 @@ class TestMain(unittest.TestCase):
         mock_strip.assert_not_called()
 
     @patch("strip_session_bylines.strip_whole_item")
+    def test_a_workflow_dispatch_run_without_a_number_fails(self, mock_strip):
+        stderr = io.StringIO()
+        env = self._env(GITHUB_EVENT_NAME="workflow_dispatch", STRIP_NUMBER="")
+        with patch.dict(os.environ, env, clear=True), contextlib.redirect_stderr(stderr):
+            self.assertEqual(ssb.main([]), 1)
+        mock_strip.assert_not_called()
+        self.assertIn("STRIP_NUMBER '' is not an issue or PR number", stderr.getvalue())
+
+    @patch("strip_session_bylines.strip_whole_item")
     def test_manual_mode_fails_without_a_token(self, mock_strip):
         stderr = io.StringIO()
         with patch.dict(

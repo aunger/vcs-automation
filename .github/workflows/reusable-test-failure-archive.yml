@@ -1,0 +1,31 @@
+name: Archive stale test failures (reusable)
+
+# The whole of a repository's archive-stale-test-failures workflow except its
+# triggers: swaps `test-failure` for `test-failure-archive` on issues with no
+# activity for `stale-days`. The caller runs on a daily `schedule`, and
+# `workflow_dispatch` if it likes, and grants `issues: write`; README.md's
+# "Reusable workflows" section says how to call it.
+#
+# `$/` is this repository at the commit the caller pinned, whichever repository
+# calls, so there is no checkout and no second pin to bump.
+
+on:
+  workflow_call:
+    inputs:
+      stale-days:
+        description: Days without activity before an issue is archived.
+        type: number
+        required: false
+        default: 21
+
+permissions:
+  issues: write
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Archive stale test-failure issues
+        uses: $/archive-stale-test-failures
+        with:
+          stale-days: ${{ inputs.stale-days }}

@@ -22,8 +22,8 @@ name: Administrative merge holds
 # tracks the before-merging items and `changes requested`/`changes done` the
 # Author and Reviewer round. One set would let `verified` remove `changes
 # requested` and open the gate.
-# The last set is the snooze ladder of snooze-issues.yml and
-# wake-snoozed-issues.yml, so an issue carries at most one rung.
+# The last set is the snooze ladder of reusable-snooze-issue.yml, which
+# snooze-issues.yml calls, so an issue carries at most one rung.
 # propagate-issue-labels.yml and reconcile-issue-labels.yml take the same sets
 # and prefixes; tests/test_workflows.py fails when the copies differ.
 #
