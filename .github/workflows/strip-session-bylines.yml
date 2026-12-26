@@ -50,7 +50,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  strip:
+  session-byline:
     uses: aunger/vcs-automation/.github/workflows/reusable-session-byline-strip.yml@main
     with:
       # Empty except on a workflow_dispatch run.
