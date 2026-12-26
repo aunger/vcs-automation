@@ -29,7 +29,7 @@ description: >-
 #         number: ${{ inputs.number }}
 #
 # With a number, the event is ignored, and a bad number or a failed read or
-# write fails the step; without one, the step never fails.
+# write fails the step; without one, the step fails only on workflow_dispatch.
 #
 # This repository's .github/workflows/strip-session-bylines.yml is a worked
 # example that runs a local copy with a default-branch checkout and a per-item

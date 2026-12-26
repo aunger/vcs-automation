@@ -15,8 +15,10 @@ otherwise show only as a failed or misbehaving run on GitHub:
   checkout holds the action's directory and every sibling directory that it,
   its scripts, or those siblings reach by `..` (`shared/`, for instance);
 - a reusable workflow calls actions by `$/` alone, since `./` there is the
-  caller's checkout; one workflow here calls it, passes only inputs it declares,
-  and grants every permission it asks for, without which GitHub refuses the run;
+  caller's checkout; one workflow here calls it (but for those in NOT_CALLED_YET
+  and DEPRECATED),
+  passes only inputs it declares, and grants every permission it asks for, without
+  which GitHub refuses the run;
 - `$/` steps appear only in reusable workflows, and no workflow a pull request
   triggers calls one of those by local path: `$/` is the running commit, which
   there is the pull request's own, so its unreviewed code would run. The first
@@ -74,6 +76,19 @@ WAKE = "wake-snoozed-issues"
 PROPAGATE = "propagate-issue-labels"
 RECONCILE = "reconcile-issue-labels"
 LABEL_ACTIONS = (TITLE, FILES, ENFORCE, GATE, SNOOZE, WAKE, PROPAGATE, RECONCILE)
+
+# Reusable workflows no workflow here calls yet. Pull requests trigger their
+# callers here, which are to call them as `aunger/vcs-automation/...@main`, and
+# that finds nothing until they are on main.
+NOT_CALLED_YET = {"reusable-label-propagate.yml", "reusable-session-byline-strip.yml"}
+
+# Reusable workflows under a name an earlier release gave them, each passing its
+# inputs on to the one that replaced it, for the job it had. No workflow here
+# calls them, and they are not counted as callers of that one.
+DEPRECATED = {
+    "reusable-snooze-issues.yml": ("reusable-snooze-issue.yml", "sleep"),
+    "reusable-wake-snoozed-issues.yml": ("reusable-snooze-issue.yml", "wake"),
+}
 
 # Inputs of the label actions that are not tables.
 NOT_TABLES = {"github-token", "removed-labels"}
@@ -169,8 +184,11 @@ def reusable_workflows() -> dict[str, dict]:
 
 
 def local_calls() -> list[Call]:
+    """Return the calls of reusable workflows here, but for those DEPRECATED ones make."""
     found = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
+        if path.name in DEPRECATED:
+            continue
         workflow = load_workflow(path)
         for job_id, job in (workflow.get("jobs") or {}).items():
             match = LOCAL_CALL.fullmatch(str((job or {}).get("uses", "")).strip())
@@ -261,10 +279,10 @@ def sparse_directories(checkout: dict) -> set[str] | None:
 
 
 def label_steps() -> dict[str, Step]:
-    """Return {label action: its one step}; fail unless each has exactly one."""
+    """Return {label action: its one step that runs here}; fail unless each has exactly one."""
     by_action: dict[str, list[Step]] = {action: [] for action in LABEL_ACTIONS}
     for step in local_steps():
-        if step.action in by_action:
+        if step.action in by_action and step.workflow not in NOT_CALLED_YET:
             by_action[step.action].append(step)
     problems = [
         f"{action} is called by {len(steps)} steps "
@@ -374,7 +392,54 @@ class ReusableWorkflowsTest(unittest.TestCase):
 
     def test_each_is_called_by_one_workflow_here(self):
         self.assertTrue(self.reusable, "found no workflow_call workflows")
-        self.assertEqual(sorted(self.reusable), sorted(call.called for call in self.calls))
+        called = [call.called for call in self.calls]
+        self.assertEqual(sorted(self.reusable), sorted([*called, *NOT_CALLED_YET, *DEPRECATED]))
+
+    def test_each_deprecated_one_only_passes_its_inputs_on(self):
+        """Its defaults are copies, since it passes every input whether or not it was given."""
+        for name, (current, job_id) in DEPRECATED.items():
+            with self.subTest(workflow=name):
+                inputs = self.reusable[name]
+                self.assertTrue(inputs)
+                for key, spec in inputs.items():
+                    self.assertEqual(self.reusable[current][key], spec)
+                workflow, replacement = (load_workflow(WORKFLOWS / f) for f in (name, current))
+                self.assertEqual(replacement["permissions"], workflow["permissions"])
+                (job,) = workflow["jobs"].values()
+                self.assertEqual(
+                    {
+                        # Without the job's own condition, a caller of both old
+                        # names would run one job twice.
+                        "if": replacement["jobs"][job_id]["if"],
+                        "uses": f"$/.github/workflows/{current}",
+                        "with": {key: f"${{{{ inputs.{key} }}}}" for key in inputs},
+                    },
+                    job,
+                )
+
+    def test_the_propagation_default_tables_parse_and_hold_the_protocol_labels(self):
+        inputs = self.reusable["reusable-label-propagate.yml"]
+        table = {key: PARSERS[key](spec["default"]) for key, spec in inputs.items()}
+        self.assertEqual(PROTOCOL_LABELS, table["excluded-labels"])
+        self.assertLessEqual(PROTOCOL_SETS, table["exclusive-sets"])
+        self.assertLessEqual(PROTOCOL_PREFIXES, table["exclusive-prefixes"])
+
+    def test_each_job_of_a_workflow_with_several_is_chosen_by_the_event(self):
+        """Without an `if:`, one trigger would run every job, a batch one included."""
+        for name in self.reusable:
+            jobs = load_workflow(WORKFLOWS / name)["jobs"]
+            if len(jobs) > 1:
+                for job_id, job in jobs.items():
+                    with self.subTest(workflow=name, job=job_id):
+                        self.assertIn("github.event", str(job.get("if", "")))
+
+    def test_jobs_of_one_workflow_pass_the_same_tables(self):
+        """Each input a job's action declares under the workflow's name for it is passed on."""
+        for step in local_steps():
+            if step.workflow in self.reusable:
+                declared = set(action_manifest(step.action).get("inputs") or {})
+                with self.subTest(workflow=step.workflow, action=step.action):
+                    self.assertLessEqual(declared & set(self.reusable[step.workflow]), set(step.inputs))
 
     def test_each_calls_actions_by_self_reference_only(self):
         for step in local_steps():

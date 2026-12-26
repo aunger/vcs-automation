@@ -1,19 +1,12 @@
-name: Wake snoozed issues (reusable)
+name: Wake snoozed issues (reusable, old name)
 
-# The whole of a repository's wake-snoozed-issues workflow except its triggers,
-# for other repositories and this one's wake-snoozed-issues.yml to call. The
-# caller runs on a daily `schedule`, and `workflow_dispatch` if it likes, and
-# grants `issues: write`; README.md's "Reusable workflows" section gives a
-# caller in full.
+# Deprecated: call reusable-snooze-issue.yml, which has both snooze jobs, instead.
+# v1.5.0 released this name, and a Dependabot bump moves a caller's pin but not
+# the name, so without this file a bumped caller would stop working. This one
+# passes its inputs on, and runs only on the events for which that one picks `wake`,
+# so that a caller of both old names gets each job once.
 #
-# The default `snooze-labels` is reusable-snooze-issues.yml's, whose comments
-# say what depends on it. The default `remove-on-wake` is the orchestrate
-# protocol's six labels, so a woken issue does not resume mid-cycle; a label the
-# repository does not use is never found on an issue, so the default is harmless
-# without orchestrate.
-#
-# `$/` is this repository at the commit the caller pinned, whichever repository
-# calls, so there is no checkout and no second pin to bump.
+# To be removed in a later release, once no caller uses it.
 
 on:
   workflow_call:
@@ -49,11 +42,9 @@ permissions:
   issues: write
 
 jobs:
-  wake-snoozed-issues:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Wake issues past their snooze
-        uses: $/wake-snoozed-issues
-        with:
-          snooze-labels: ${{ inputs.snooze-labels }}
-          remove-on-wake: ${{ inputs.remove-on-wake }}
+  snooze-issue:
+    if: github.event_name != 'issues'
+    uses: $/.github/workflows/reusable-snooze-issue.yml
+    with:
+      snooze-labels: ${{ inputs.snooze-labels }}
+      remove-on-wake: ${{ inputs.remove-on-wake }}

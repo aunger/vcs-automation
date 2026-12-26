@@ -1,21 +1,12 @@
-name: Snooze issues (reusable)
+name: Snooze issues (reusable, old name)
 
-# The whole of a repository's snooze-issues workflow except its triggers, for
-# other repositories and this one's snooze-issues.yml to call. The caller runs
-# on `issues` `[labeled]` and grants `issues: write`; README.md's "Reusable
-# workflows" section gives a caller in full.
+# Deprecated: call reusable-snooze-issue.yml, which has both snooze jobs, instead.
+# v1.5.0 released this name, and a Dependabot bump moves a caller's pin but not
+# the name, so without this file a bumped caller would stop working. This one
+# passes its inputs on, and runs only on the events for which that one picks `sleep`,
+# so that a caller of both old names gets each job once.
 #
-# The default `snooze-labels` is the snooze ladder, each label mapped to its
-# days. reusable-wake-snoozed-issues.yml has the same default, so a caller that
-# overrides one overrides both. The ladder must also be one of the caller's
-# exclusive sets, so an issue carries at most one rung. A caller cannot see a
-# change to the default in its own files, so a release that makes one says so.
-# Renaming a rung strands every snooze running under it, since the wake dates a
-# snooze from the rung's `labeled` events; read the docstring of
-# wake-snoozed-issues/wake_snoozed_issues.py first.
-#
-# `$/` is this repository at the commit the caller pinned, whichever repository
-# calls, so there is no checkout and no second pin to bump.
+# To be removed in a later release, once no caller uses it.
 
 on:
   workflow_call:
@@ -38,10 +29,8 @@ permissions:
   issues: write
 
 jobs:
-  snooze-issues:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Snooze the issue
-        uses: $/snooze-issues
-        with:
-          snooze-labels: ${{ inputs.snooze-labels }}
+  snooze-issue:
+    if: github.event_name == 'issues'
+    uses: $/.github/workflows/reusable-snooze-issue.yml
+    with:
+      snooze-labels: ${{ inputs.snooze-labels }}
