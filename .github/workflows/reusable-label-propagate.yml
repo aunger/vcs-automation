@@ -1,24 +1,29 @@
 name: Propagate issue labels (reusable)
 
-# The whole of a repository's propagate-issue-labels workflow except its
-# triggers: copies the labels of the issues a pull request closes onto the pull
-# request. The caller runs on `pull_request` `[opened, edited, reopened]` and
-# grants `issues: write` and `pull-requests: write`; README.md's "Reusable
-# workflows" section says how to call it.
+# Copies the labels of the issues a pull request closes onto the pull request.
+# This is the whole of a repository's workflow for that except its triggers,
+# which choose the job:
 #
-# GitHub sends no event for a link made from the Development sidebar, so those
-# are the events on which a pull request is seen again, and an edit counts only
-# when it changed the body (`github.event.changes.body` is present only then).
-# `labeled` and `unlabeled` are left out: a run on `unlabeled` would re-add a
-# label a person just removed.
+#   - `propagate`, on `pull_request` `[opened, edited, reopened]`, for that pull
+#     request;
+#   - `propagate-batch`, on any event that names no pull request, for every open
+#     one. The caller gives it `workflow_dispatch`: a schedule would poll every
+#     open pull request indefinitely for a narrow gap.
+#
+# The gap is that GitHub sends no event for a link made from the Development
+# sidebar, so a pull request linked that way waits until it is next edited or
+# reopened. An edit counts only when it changed the body
+# (`github.event.changes.body` is present only then). `labeled` and `unlabeled`
+# are left out: a run on `unlabeled` would re-add a label a person just removed.
+#
+# The caller grants `issues: write` and `pull-requests: write`; README.md's
+# "Reusable workflows" section says how to call it.
 #
 # The default `excluded-labels` are the orchestrate protocol's six labels, which
 # an issue and its pull request carry separately. A caller whose label-by-files
 # rules decide a label with `any-file` overrides the list with the six and that
 # label. `exclusive-sets` and `exclusive-prefixes` are to match the caller's
-# enforce-mutually-exclusive-labels step. reusable-label-issue-reconciliation.yml
-# has the same three defaults, so a caller that overrides one here overrides it
-# there.
+# enforce-mutually-exclusive-labels step.
 #
 # `$/` is this repository at the commit the caller pinned, whichever repository
 # calls, so there is no checkout and no second pin to bump.
@@ -63,12 +68,23 @@ permissions:
   pull-requests: write
 
 jobs:
-  propagate-issue-labels:
-    if: github.event.action != 'edited' || github.event.changes.body
+  propagate:
+    if: github.event.pull_request && (github.event.action != 'edited' || github.event.changes.body)
     runs-on: ubuntu-latest
     steps:
       - name: Propagate linked issue labels
         uses: $/propagate-issue-labels
+        with:
+          excluded-labels: ${{ inputs.excluded-labels }}
+          exclusive-sets: ${{ inputs.exclusive-sets }}
+          exclusive-prefixes: ${{ inputs.exclusive-prefixes }}
+
+  propagate-batch:
+    if: ${{ !github.event.pull_request }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Propagate linked issue labels to every open pull request
+        uses: $/reconcile-issue-labels
         with:
           excluded-labels: ${{ inputs.excluded-labels }}
           exclusive-sets: ${{ inputs.exclusive-sets }}

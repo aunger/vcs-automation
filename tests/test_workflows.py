@@ -79,7 +79,7 @@ LABEL_ACTIONS = (TITLE, FILES, ENFORCE, GATE, SNOOZE, WAKE, PROPAGATE, RECONCILE
 # Reusable workflows no workflow here calls yet. Pull requests trigger their
 # callers here, which are to call them as `aunger/vcs-automation/...@main`, and
 # that finds nothing until they are on main.
-NOT_CALLED_YET = {"reusable-label-issue-propagation.yml", "reusable-session-byline-strip.yml"}
+NOT_CALLED_YET = {"reusable-label-propagate.yml", "reusable-session-byline-strip.yml"}
 
 # Inputs of the label actions that are not tables.
 NOT_TABLES = {"github-token", "removed-labels"}
@@ -383,23 +383,29 @@ class ReusableWorkflowsTest(unittest.TestCase):
         called = [call.called for call in self.calls]
         self.assertEqual(sorted(self.reusable), sorted([*called, *NOT_CALLED_YET]))
 
-    def test_propagation_and_reconciliation_have_the_same_defaults(self):
-        propagate = self.reusable["reusable-label-issue-propagation.yml"]
-        reconcile = self.reusable["reusable-label-issue-reconciliation.yml"]
-        self.assertEqual(
-            {key: spec["default"] for key, spec in propagate.items()},
-            {key: spec["default"] for key, spec in reconcile.items()},
-        )
+    def test_the_propagation_default_tables_parse_and_hold_the_protocol_labels(self):
+        inputs = self.reusable["reusable-label-propagate.yml"]
+        table = {key: PARSERS[key](spec["default"]) for key, spec in inputs.items()}
+        self.assertEqual(PROTOCOL_LABELS, table["excluded-labels"])
+        self.assertLessEqual(PROTOCOL_SETS, table["exclusive-sets"])
+        self.assertLessEqual(PROTOCOL_PREFIXES, table["exclusive-prefixes"])
 
-    def test_the_default_tables_parse_and_hold_the_protocol_labels(self):
-        for name in ("reusable-label-issue-propagation.yml", "reusable-label-issue-reconciliation.yml"):
-            with self.subTest(workflow=name):
-                table = {
-                    key: PARSERS[key](spec["default"]) for key, spec in self.reusable[name].items()
-                }
-                self.assertEqual(PROTOCOL_LABELS, table["excluded-labels"])
-                self.assertLessEqual(PROTOCOL_SETS, table["exclusive-sets"])
-                self.assertLessEqual(PROTOCOL_PREFIXES, table["exclusive-prefixes"])
+    def test_each_job_of_a_workflow_with_several_is_chosen_by_the_event(self):
+        """Without an `if:`, one trigger would run every job, a batch one included."""
+        for name in self.reusable:
+            jobs = load_workflow(WORKFLOWS / name)["jobs"]
+            if len(jobs) > 1:
+                for job_id, job in jobs.items():
+                    with self.subTest(workflow=name, job=job_id):
+                        self.assertIn("github.event", str(job.get("if", "")))
+
+    def test_jobs_of_one_workflow_pass_the_same_tables(self):
+        """Each input a job's action declares under the workflow's name for it is passed on."""
+        for step in local_steps():
+            if step.workflow in self.reusable:
+                declared = set(action_manifest(step.action).get("inputs") or {})
+                with self.subTest(workflow=step.workflow, action=step.action):
+                    self.assertLessEqual(declared & set(self.reusable[step.workflow]), set(step.inputs))
 
     def test_each_calls_actions_by_self_reference_only(self):
         for step in local_steps():

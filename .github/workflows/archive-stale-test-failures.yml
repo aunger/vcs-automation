@@ -5,7 +5,7 @@ name: Archive stale test failures
 # of days. Nothing here files `test-failure` issues yet, so a run usually finds
 # none; it runs so that the action is exercised all the same.
 #
-# The cron is offset from wake-snoozed-issues.yml's, so the two daily issue jobs
+# The cron is offset from snooze-issues.yml's, so the two daily issue jobs
 # do not start together. A manual run started from another branch runs that
 # branch's workflows and action.
 

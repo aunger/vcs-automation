@@ -37,28 +37,29 @@ Each action's `action.yml` documents its inputs, and the permissions and trigger
 A reusable workflow is a whole workflow but for its triggers: the job, its steps and its label tables.
 A repository that calls one keeps only a short file saying when it runs, and shares the rest.
 
-| Workflow | Action it runs | Triggers the caller gives it | Inputs, all optional |
-| --- | --- | --- | --- |
-| `reusable-label-issue-propagation.yml` | [`propagate-issue-labels`](propagate-issue-labels/action.yml) | `pull_request` `[opened, edited, reopened]` | `excluded-labels`, `exclusive-sets`, `exclusive-prefixes` |
-| `reusable-label-issue-reconciliation.yml` | [`reconcile-issue-labels`](reconcile-issue-labels/action.yml) | `workflow_dispatch` | the same three |
-| `reusable-session-byline-strip.yml` | [`strip-session-bylines`](strip-session-bylines/action.yml) | those its `action.yml` lists | `number` |
-| `reusable-snooze-issue-sleep.yml` | [`snooze-issues`](snooze-issues/action.yml) | `issues` `[labeled]` | `snooze-labels` |
-| `reusable-snooze-issue-wake.yml` | [`wake-snoozed-issues`](wake-snoozed-issues/action.yml) | `schedule`, daily | `snooze-labels`, `remove-on-wake` |
-| `reusable-test-failure-archive.yml` | [`archive-stale-test-failures`](archive-stale-test-failures/action.yml) | `schedule`, daily | `stale-days` |
+| Workflow | Job | Action it runs | Triggers the caller gives it | Inputs, all optional |
+| --- | --- | --- | --- | --- |
+| `reusable-label-propagate.yml` | `propagate` | [`propagate-issue-labels`](propagate-issue-labels/action.yml) | `pull_request` `[opened, edited, reopened]` | `excluded-labels`, `exclusive-sets`, `exclusive-prefixes` |
+| | `propagate-batch` | [`reconcile-issue-labels`](reconcile-issue-labels/action.yml) | `workflow_dispatch` | the same three |
+| `reusable-session-byline-strip.yml` | `strip` | [`strip-session-bylines`](strip-session-bylines/action.yml) | those its `action.yml` lists | `number` |
+| `reusable-snooze-issue.yml` | `sleep` | [`snooze-issues`](snooze-issues/action.yml) | `issues` `[labeled]` | `snooze-labels` |
+| | `wake` | [`wake-snoozed-issues`](wake-snoozed-issues/action.yml) | `schedule`, daily | `snooze-labels`, `remove-on-wake` |
+| `reusable-test-failure-archive.yml` | `archive-stale-test-failures` | [`archive-stale-test-failures`](archive-stale-test-failures/action.yml) | `schedule`, daily | `stale-days` |
 
+A workflow with two jobs picks one by the event, so its caller is one file with both jobs' triggers, and gives each table once.
+The other job shows as skipped.
 Their names run from general to specific, so that related ones sort together.
-Every caller grants `issues: write`, and those of the `label` and `session` workflows also `pull-requests: write`.
-This repository's own [`snooze-issues.yml`](.github/workflows/snooze-issues.yml) and [`wake-snoozed-issues.yml`](.github/workflows/wake-snoozed-issues.yml) are callers in full.
-Another repository's differ only in `uses:`, which names this repository and a full commit SHA:
+Every caller grants `issues: write`, and those of `reusable-label-propagate.yml` and `reusable-session-byline-strip.yml` also `pull-requests: write`.
+This repository's own [`snooze-issues.yml`](.github/workflows/snooze-issues.yml) is a caller in full.
+Another repository's differs only in `uses:`, which names this repository and a full commit SHA:
 
 ```yaml
-uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issue-sleep.yml@<40-character-sha>
+uses: aunger/vcs-automation/.github/workflows/reusable-snooze-issue.yml@<40-character-sha>
 ```
 
 - The default label tables cover the snooze, priority and orchestrate labels; each workflow's file has its own.
   An override replaces a whole table, so it must repeat the defaults it keeps.
-  A caller that overrides `snooze-labels` passes the same table to both snooze workflows, and one that overrides a table of the propagating workflow passes it to the reconciling one too.
-  Every caller of the snooze workflows, with the default snooze labels or its own, also lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
+  Every caller of `reusable-snooze-issue.yml`, with the default snooze labels or its own, also lists those labels as one of `enforce-mutually-exclusive-labels`' `exclusive-sets`.
 - A called job's check is named `<caller's job> / <called job>`, which matters where a required status check or a check-name pattern names it.
 - Inside a reusable workflow, `uses: $/<action>` is this repository's action at the commit the caller pinned, so one pin covers both.
   `./<action>` there would be the caller's own checkout.
@@ -136,7 +137,7 @@ A case that needs the `claude` CLI or GitHub skips without it, except in CI.
 ## This repository's own workflows
 
 Every action runs on this repository too, so each is exercised the way a consumer calls it.
-Most are called by local path (`uses: ./<action>`) from a checkout of it; `snooze-issues`, `wake-snoozed-issues`, `archive-stale-test-failures` and `reconcile-issue-labels` are called through the reusable workflows:
+Most are called by local path (`uses: ./<action>`) from a checkout of it; `snooze-issues`, `wake-snoozed-issues` and `archive-stale-test-failures` are called through the reusable workflows:
 
 | Workflow | Actions | Runs on |
 | --- | --- | --- |
@@ -147,8 +148,7 @@ Most are called by local path (`uses: ./<action>`) from a checkout of it; `snooz
 | `label-by-files.yml` | `label-by-files` | a pull request opened or pushed to |
 | `propagate-issue-labels.yml` | `propagate-issue-labels` | a pull request opened, reopened or with its body edited |
 | `reconcile-issue-labels.yml` | `reconcile-issue-labels` | by hand |
-| `snooze-issues.yml` | `snooze-issues` | a snooze label added to an issue |
-| `wake-snoozed-issues.yml` | `wake-snoozed-issues` | daily, or by hand |
+| `snooze-issues.yml` | `snooze-issues` or `wake-snoozed-issues` | a snooze label added to an issue; daily, or by hand, to wake |
 | `archive-stale-test-failures.yml` | `archive-stale-test-failures` | daily, or by hand |
 | `branch-cleanup-report.yml` | `branch-cleanup-report`, in a report job and an approved delete job | Mondays, or by hand |
 
@@ -159,7 +159,7 @@ A change to one of those last actions is therefore run by its workflow only once
 That is no protection against a change to the workflow itself: on the `pull_request`, `pull_request_review`, and `pull_request_review_comment` events, GitHub reads the workflow from the pull request's merge ref, so a pull request from a branch in this repository can change what a job holding write access runs.
 
 `administrative-merge-holds.yml` is wired as "The merge gate and orchestrate's labels" above describes, since this repository uses that protocol: its job is `Administrative merge holds (not failure)`.
-The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.yml`, `reconcile-issue-labels.yml`, `snooze-issues.yml`, `wake-snoozed-issues.yml`, `label-by-title.yml` and `label-by-files.yml` share the copies "Label actions" lists, and `tests/test_workflows.py` fails when they differ.
+The label tables of `administrative-merge-holds.yml`, `propagate-issue-labels.yml`, `reconcile-issue-labels.yml`, `snooze-issues.yml`, `label-by-title.yml` and `label-by-files.yml` share the copies "Label actions" lists, and `tests/test_workflows.py` fails when they differ.
 
 `branch-cleanup-report.yml`'s delete job runs in the `branch-deletion` environment, which needs required reviewers and should be limited to deployments from `main`; without reviewers the job starts unapproved and deletes nothing.
 

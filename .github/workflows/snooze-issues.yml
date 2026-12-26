@@ -1,21 +1,34 @@
 name: Snooze issues
 
 # When a snooze label is added to an open issue, closes it as not planned, so it
-# stops reading as open work until wake-snoozed-issues.yml reopens it.
-# reusable-snooze-issue-sleep.yml has the job and the snooze ladder, which is also
-# one of administrative-merge-holds.yml's exclusive sets;
-# tests/test_workflows.py checks that.
+# stops reading as open work. Daily, reopens each issue whose snooze label's days
+# have passed, removes that label and the orchestrate protocol's labels, and
+# comments that the snooze has run out. The label decides, not the issue's state:
+# a closed issue is reopened whatever its close reason, and one reopened by hand
+# is stripped and commented on all the same. Remove the snooze label from an issue
+# that should not wake.
+#
+# reusable-snooze-issue.yml has both jobs, `sleep` and `wake`, and both label
+# tables. The snooze ladder is also one of administrative-merge-holds.yml's
+# exclusive sets; tests/test_workflows.py checks that.
 #
 # Issues only: closing a pull request abandons work, which is not what a
 # snooze means.
+#
+# A manual run wakes, as the daily one does. Started from another branch, it runs
+# that branch's workflows and action, which is how to try a change to them before
+# it is merged.
 
 on:
   issues:
     types: [labeled]
+  schedule:
+    - cron: '17 5 * * *'   # daily at 05:17 UTC
+  workflow_dispatch:
 
 permissions:
   issues: write
 
 jobs:
-  snooze-issues:
-    uses: $/.github/workflows/reusable-snooze-issue-sleep.yml
+  snooze:
+    uses: $/.github/workflows/reusable-snooze-issue.yml
